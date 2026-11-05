@@ -1,0 +1,20 @@
+# ---------------------------------------------------------------------------
+# MaízVision — dependencias Python (Etapa 2.2)
+# Instalar dentro de .venv. PyTorch CPU va aparte en requirements-torch.txt.
+# ---------------------------------------------------------------------------
+
+# --- Entrenamiento, visión e inferencia ---
+ultralytics==8.4.202
+opencv-python==4.14.0.94
+onnx==1.23.2
+onnxruntime==1.31.1
+numpy==2.5.4
+Pillow==13.0.0
+
+# --- Datos y utilidades ---
+PyYAML==6.0.3
+tqdm==4.70.1
+python-dotenv==1.2.4
+
+# --- Calidad ---
+pytest==9.2.0

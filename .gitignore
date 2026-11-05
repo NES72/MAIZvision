@@ -1,0 +1,109 @@
+# ---------------------------------------------------------------------------
+# MaízVision — archivos excluidos del control de versiones
+# ---------------------------------------------------------------------------
+
+# --- Entornos virtuales ---
+.venv/
+venv/
+env/
+ENV/
+.python-version
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# --- Dataset completo (no versionar imágenes ni etiquetas) ---
+dataset/*
+!dataset/README.md
+!dataset/.gitkeep
+!dataset/train/
+!dataset/train/.gitkeep
+!dataset/valid/
+!dataset/valid/.gitkeep
+!dataset/test/
+!dataset/test/.gitkeep
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.webp
+*.tif
+*.tiff
+*.txt
+!requirements.txt
+!requirements-torch.txt
+
+# --- Modelos pesados ---
+models/*
+!models/README.md
+*.onnx
+*.pt
+*.pth
+*.engine
+*.weights
+*.h5
+*.tflite
+
+# --- Compilación C/C++ ---
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+*.o
+*.obj
+*.so
+*.dll
+*.dylib
+*.a
+*.lib
+*.exe
+*.pdb
+*.ilk
+*.exp
+
+# --- Resultados y benchmarks generados ---
+results/*
+!results/.gitkeep
+benchmarks/output/*
+!benchmarks/.gitkeep
+
+# --- Archivos de configuración sensibles ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.*
+credentials.*
+
+# --- Sistema operativo ---
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+*~
+
+# --- IDE ---
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.code-workspace
+
+# --- Logs y temporales ---
+*.log
+logs/
+tmp/
+temp/
+*.tmp
