@@ -136,3 +136,6 @@ temp/
 
 # --- Dataset procesado (regenerable, no versionar) ---
 dataset/processed/
+
+# Notas personales de OpenCode
+/oc.md
