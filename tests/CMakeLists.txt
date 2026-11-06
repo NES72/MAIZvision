@@ -13,6 +13,10 @@ add_executable(test_openmp_classifier unit/test_openmp_classifier.cpp)
 target_link_libraries(test_openmp_classifier PRIVATE maizvision_openmp_core)
 add_test(NAME test_openmp_classifier COMMAND test_openmp_classifier)
 
+add_executable(test_mpi_distribution unit/test_mpi_distribution.cpp)
+target_link_libraries(test_mpi_distribution PRIVATE maizvision_mpi_core)
+add_test(NAME test_mpi_distribution COMMAND test_mpi_distribution)
+
 add_test(NAME openmp_binary
     COMMAND $<TARGET_FILE:maizvision_openmp>
     --train 20000

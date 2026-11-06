@@ -3,7 +3,7 @@
 Sistema de visión artificial en tiempo real para la detección de posibles enfermedades en hojas de maíz mediante procesamiento paralelo y distribuido.
 
 **Asignatura:** Sistemas Paralelos y Distribuidos
-**Versión del documento:** Hito 2 — OpenMP (H2-3)
+**Versión del documento:** Hito 2 — MPI (H2-4)
 
 ---
 
@@ -109,7 +109,7 @@ La descripción detallada de cada módulo está en [`docs/architecture.md`](docs
 | 9 | Integrar procesamiento híbrido | Pendiente |
 | 10 | Realizar benchmarks y elaborar informe | Pendiente |
 
-> Hito 2 en curso: clúster Docker (H2-1), baseline secuencial Nearest Centroid (H2-2) y paralelización OpenMP (H2-3) completados; MPI continúa en la siguiente etapa.
+> Hito 2 en curso: clúster Docker (H2-1), baseline secuencial Nearest Centroid (H2-2), paralelización OpenMP (H2-3) y distribución MPI (H2-4) completados; la versión híbrida continúa en la siguiente etapa.
 
 El detalle, entregables y criterios de aceptación están en [`docs/development-plan.md`](docs/development-plan.md).
 
@@ -204,3 +204,21 @@ docker compose exec -T master bash -c '
 ```
 
 La validación real obtuvo **CTest 7/7**, equivalencia exacta de predicciones con la versión secuencial y la misma matriz de referencia (accuracy 0.999). El benchmark separado midió 4.000, 20.000, 100.000 y 250.000 muestras de prueba; OpenMP mejoró en varias configuraciones, pero no de forma uniforme. El detalle está en [`docs/hito2/openmp.md`](docs/hito2/openmp.md).
+
+## 13. MPI (H2-4)
+
+H2-4 distribuye la clasificación entre `master`, `worker1` y `worker2` con OpenMPI. El maestro entrena y distribuye; los workers clasifican sus bloques; el maestro reúne las predicciones y calcula las métricas globales. Se usa `MPI_Bcast`, `MPI_Scatterv` y `MPI_Gatherv`.
+
+```powershell
+docker compose exec -T -u mpiuser master bash -c '
+  cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/maizvision-build -j2
+  ctest --test-dir /tmp/maizvision-build --output-on-failure
+  cp /tmp/maizvision-build/maizvision_mpi /tmp/maizvision_mpi
+  scp /tmp/maizvision-build/maizvision_mpi mpiuser@worker1:/tmp/maizvision_mpi
+  scp /tmp/maizvision-build/maizvision_mpi mpiuser@worker2:/tmp/maizvision_mpi
+  mpirun --hostfile /opt/maizvision/etc/mpi_hostfile -np 3 /tmp/maizvision_mpi --train 20000 --test 4000 --seed 42 --features 32
+'
+```
+
+La ejecución distribuida real confirmó los tres ranks, la misma matriz de referencia y CTest **8/8**. MPI fue más lento que la clasificación secuencial por el overhead de comunicación en este entorno local. El detalle está en [`docs/hito2/mpi.md`](docs/hito2/mpi.md).
