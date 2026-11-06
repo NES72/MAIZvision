@@ -17,6 +17,10 @@ add_executable(test_mpi_distribution unit/test_mpi_distribution.cpp)
 target_link_libraries(test_mpi_distribution PRIVATE maizvision_mpi_core)
 add_test(NAME test_mpi_distribution COMMAND test_mpi_distribution)
 
+add_executable(test_hybrid_distribution unit/test_hybrid_distribution.cpp)
+target_link_libraries(test_hybrid_distribution PRIVATE maizvision_hybrid_core maizvision_mpi_core)
+add_test(NAME test_hybrid_distribution COMMAND test_hybrid_distribution)
+
 add_test(NAME openmp_binary
     COMMAND $<TARGET_FILE:maizvision_openmp>
     --train 20000

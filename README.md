@@ -3,7 +3,7 @@
 Sistema de visión artificial en tiempo real para la detección de posibles enfermedades en hojas de maíz mediante procesamiento paralelo y distribuido.
 
 **Asignatura:** Sistemas Paralelos y Distribuidos
-**Versión del documento:** Hito 2 — MPI (H2-4)
+**Versión del documento:** Hito 2 — Híbrido MPI + OpenMP y cierre (H2-5)
 
 ---
 
@@ -109,7 +109,7 @@ La descripción detallada de cada módulo está en [`docs/architecture.md`](docs
 | 9 | Integrar procesamiento híbrido | Pendiente |
 | 10 | Realizar benchmarks y elaborar informe | Pendiente |
 
-> Hito 2 en curso: clúster Docker (H2-1), baseline secuencial Nearest Centroid (H2-2), paralelización OpenMP (H2-3) y distribución MPI (H2-4) completados; la versión híbrida continúa en la siguiente etapa.
+> Hito 2 completado: clúster Docker (H2-1), baseline secuencial (H2-2), OpenMP (H2-3), MPI (H2-4) y versión híbrida MPI + OpenMP (H2-5), con benchmarks globales y documentación de cierre.
 
 El detalle, entregables y criterios de aceptación están en [`docs/development-plan.md`](docs/development-plan.md).
 
@@ -222,3 +222,25 @@ docker compose exec -T -u mpiuser master bash -c '
 ```
 
 La ejecución distribuida real confirmó los tres ranks, la misma matriz de referencia y CTest **8/8**. MPI fue más lento que la clasificación secuencial por el overhead de comunicación en este entorno local. El detalle está en [`docs/hito2/mpi.md`](docs/hito2/mpi.md).
+
+## 14. Híbrido MPI + OpenMP (H2-5)
+
+H2-5 corrige la medición de H2-4 con barreras MPI y clasifica cada bloque con OpenMP dentro de cada rank. Las cuatro versiones conservan las mismas predicciones.
+
+```powershell
+docker compose exec -T -u mpiuser master bash -c '
+  cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/maizvision-build -j2
+  ctest --test-dir /tmp/maizvision-build --output-on-failure
+  cp /tmp/maizvision-build/maizvision_hybrid /tmp/maizvision_hybrid
+  scp /tmp/maizvision-build/maizvision_hybrid mpiuser@worker1:/tmp/maizvision_hybrid
+  scp /tmp/maizvision-build/maizvision_hybrid mpiuser@worker2:/tmp/maizvision_hybrid
+  mpirun --hostfile /opt/maizvision/etc/mpi_hostfile -np 3 /tmp/maizvision_hybrid --train 20000 --test 4000 --seed 42 --features 32 --threads 2
+'
+```
+
+La validación obtuvo **CTest 9/9**, ejecución real en `master`, `worker1` y `worker2`, y la misma accuracy **0.999**.
+
+## 15. Benchmark global y demo
+
+El benchmark global compara secuencial, OpenMP, MPI e híbrido con 4.000, 20.000, 100.000 y 250.000 muestras de prueba. Los resultados reproducibles están en [`results/benchmark_global.csv`](results/benchmark_global.csv) y [`results/benchmark_global.md`](results/benchmark_global.md). El detalle está en [`docs/hito2/benchmark-global.md`](docs/hito2/benchmark-global.md) y el guion de demostración de 10 minutos en [`docs/hito2/demo.md`](docs/hito2/demo.md).

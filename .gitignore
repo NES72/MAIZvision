@@ -77,6 +77,8 @@ Makefile
 # --- Resultados y benchmarks generados ---
 results/*
 !results/.gitkeep
+!results/benchmark_global.csv
+!results/benchmark_global.md
 benchmarks/output/*
 !benchmarks/.gitkeep
 

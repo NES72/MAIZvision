@@ -79,6 +79,13 @@ target_link_libraries(maizvision_mpi_core PUBLIC maizvision_core MPI::MPI_CXX)
 add_executable(maizvision_mpi src/mpi/main.cpp)
 target_link_libraries(maizvision_mpi PRIVATE maizvision_mpi_core)
 
+add_library(maizvision_hybrid_core src/hybrid/centroid_classifier_hybrid.cpp)
+target_include_directories(maizvision_hybrid_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(maizvision_hybrid_core PUBLIC maizvision_core OpenMP::OpenMP_CXX MPI::MPI_CXX)
+
+add_executable(maizvision_hybrid src/hybrid/main.cpp)
+target_link_libraries(maizvision_hybrid PRIVATE maizvision_hybrid_core maizvision_mpi_core)
+
 if(MAIZVISION_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
