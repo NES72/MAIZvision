@@ -51,12 +51,7 @@ Salida esperada: mismas predicciones que la versión secuencial.
 ## Minuto 6–7: ejecutar MPI
 
 ```powershell
-docker compose exec -T -u mpiuser master bash -c '
-  cp /tmp/maizvision-build/maizvision_mpi /tmp/maizvision_mpi
-  scp /tmp/maizvision-build/maizvision_mpi mpiuser@worker1:/tmp/maizvision_mpi
-  scp /tmp/maizvision-build/maizvision_mpi mpiuser@worker2:/tmp/maizvision_mpi
-  mpirun --hostfile /opt/maizvision/etc/mpi_hostfile -np 3 /tmp/maizvision_mpi --train 20000 --test 4000 --seed 42 --features 32
-'
+.\scripts\mpi\run_mpi.ps1
 ```
 
 Salida esperada: Rank 0→master, Rank 1→worker1, Rank 2→worker2 y la misma accuracy.
@@ -64,12 +59,7 @@ Salida esperada: Rank 0→master, Rank 1→worker1, Rank 2→worker2 y la misma 
 ## Minuto 7–8: ejecutar la versión híbrida
 
 ```powershell
-docker compose exec -T -u mpiuser master bash -c '
-  cp /tmp/maizvision-build/maizvision_hybrid /tmp/maizvision_hybrid
-  scp /tmp/maizvision-build/maizvision_hybrid mpiuser@worker1:/tmp/maizvision_hybrid
-  scp /tmp/maizvision-build/maizvision_hybrid mpiuser@worker2:/tmp/maizvision_hybrid
-  mpirun --hostfile /opt/maizvision/etc/mpi_hostfile -np 3 /tmp/maizvision_hybrid --train 20000 --test 4000 --seed 42 --features 32 --threads 2
-'
+.\scripts\hybrid\run_hybrid.ps1
 ```
 
 Salida esperada: mismos resultados, con clasificación local paralela por OpenMP.

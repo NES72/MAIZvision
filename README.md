@@ -210,15 +210,7 @@ La validación real obtuvo **CTest 7/7**, equivalencia exacta de predicciones co
 H2-4 distribuye la clasificación entre `master`, `worker1` y `worker2` con OpenMPI. El maestro entrena y distribuye; los workers clasifican sus bloques; el maestro reúne las predicciones y calcula las métricas globales. Se usa `MPI_Bcast`, `MPI_Scatterv` y `MPI_Gatherv`.
 
 ```powershell
-docker compose exec -T -u mpiuser master bash -c '
-  cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release
-  cmake --build /tmp/maizvision-build -j2
-  ctest --test-dir /tmp/maizvision-build --output-on-failure
-  cp /tmp/maizvision-build/maizvision_mpi /tmp/maizvision_mpi
-  scp /tmp/maizvision-build/maizvision_mpi mpiuser@worker1:/tmp/maizvision_mpi
-  scp /tmp/maizvision-build/maizvision_mpi mpiuser@worker2:/tmp/maizvision_mpi
-  mpirun --hostfile /opt/maizvision/etc/mpi_hostfile -np 3 /tmp/maizvision_mpi --train 20000 --test 4000 --seed 42 --features 32
-'
+.\scripts\mpi\run_mpi.ps1
 ```
 
 La ejecución distribuida real confirmó los tres ranks, la misma matriz de referencia y CTest **8/8**. MPI fue más lento que la clasificación secuencial por el overhead de comunicación en este entorno local. El detalle está en [`docs/hito2/mpi.md`](docs/hito2/mpi.md).
@@ -228,15 +220,7 @@ La ejecución distribuida real confirmó los tres ranks, la misma matriz de refe
 H2-5 corrige la medición de H2-4 con barreras MPI y clasifica cada bloque con OpenMP dentro de cada rank. Las cuatro versiones conservan las mismas predicciones.
 
 ```powershell
-docker compose exec -T -u mpiuser master bash -c '
-  cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release
-  cmake --build /tmp/maizvision-build -j2
-  ctest --test-dir /tmp/maizvision-build --output-on-failure
-  cp /tmp/maizvision-build/maizvision_hybrid /tmp/maizvision_hybrid
-  scp /tmp/maizvision-build/maizvision_hybrid mpiuser@worker1:/tmp/maizvision_hybrid
-  scp /tmp/maizvision-build/maizvision_hybrid mpiuser@worker2:/tmp/maizvision_hybrid
-  mpirun --hostfile /opt/maizvision/etc/mpi_hostfile -np 3 /tmp/maizvision_hybrid --train 20000 --test 4000 --seed 42 --features 32 --threads 2
-'
+.\scripts\hybrid\run_hybrid.ps1
 ```
 
 La validación obtuvo **CTest 9/9**, ejecución real en `master`, `worker1` y `worker2`, y la misma accuracy **0.999**.
