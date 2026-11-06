@@ -154,11 +154,13 @@ int main(int argc, char** argv) {
     const int myCount = scatterCounts[static_cast<std::size_t>(rank)];
     std::vector<double> myFeatures(static_cast<std::size_t>(myCount), 0.0);
 
+    MPI_Barrier(MPI_COMM_WORLD);
     const auto distributeStart = MPI_Wtime();
     MPI_Scatterv(testFeatures.data(), scatterCounts.data(), scatterDispls.data(), MPI_DOUBLE,
                  myFeatures.data(), myCount, MPI_DOUBLE, 0, MPI_COMM_WORLD);
     const auto distributeEnd = MPI_Wtime();
 
+    MPI_Barrier(MPI_COMM_WORLD);
     const auto classifyStart = MPI_Wtime();
     const std::vector<int> myPredictions =
         maizvision::classifyBlock(myFeatures.data(), static_cast<std::size_t>(counts[rank]), centroids,
@@ -169,10 +171,12 @@ int main(int argc, char** argv) {
     MPI_Reduce(&myClassifyMs, &maxClassifyMs, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
 
     std::vector<int> predictions(testSamples, -1);
+    MPI_Barrier(MPI_COMM_WORLD);
     const auto gatherStart = MPI_Wtime();
     MPI_Gatherv(myPredictions.data(), counts[rank], MPI_INT, predictions.data(), counts.data(),
                 displacements.data(), MPI_INT, 0, MPI_COMM_WORLD);
     const auto gatherEnd = MPI_Wtime();
+    const double distributedMs = (gatherEnd - distributeStart) * 1000.0;
 
     const auto totalEnd = Clock::now();
 
@@ -191,6 +195,7 @@ int main(int argc, char** argv) {
         std::cout << "classification_ms=" << (classifyEnd - classifyStart) * 1000.0 << '\n';
         std::cout << "max_classification_ms=" << maxClassifyMs << '\n';
         std::cout << "gather_ms=" << (gatherEnd - gatherStart) * 1000.0 << '\n';
+        std::cout << "distributed_ms=" << distributedMs << '\n';
         std::cout << "total_ms=" << toMilliseconds(totalStart, totalEnd) << '\n';
         std::cout << "correct=" << metrics.correct << " incorrect=" << metrics.incorrect
                   << " accuracy=" << metrics.accuracy << '\n';

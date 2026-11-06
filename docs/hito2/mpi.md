@@ -133,6 +133,8 @@ Tiempos MPI en esa ejecución:
 
 El total del programa incluye generación y entrenamiento en el maestro, por lo que no debe compararse directamente con el tiempo de clasificación secuencial.
 
+La medición corregida en H2-5 añade barreras MPI y reporta `distributed_ms` como tiempo de pared de extremo a extremo desde el inicio de `MPI_Scatterv` hasta el final de `MPI_Gatherv` en el rank 0. Los tiempos por componente son duraciones locales y no tienen por qué sumar exactamente a `distributed_ms` por la sincronización.
+
 ## 12. Comparación con secuencial y OpenMP
 
 En el benchmark de 4.000 muestras:
