@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(MaizVision
+    VERSION 0.1.0
+    DESCRIPTION "Deteccion de enfermedades en hojas de maiz con vision artificial paralela y distribuida"
+    LANGUAGES CXX
+)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Tipo de build" FORCE)
+endif()
+
+option(MAIZVISION_BUILD_TESTS "Compilar pruebas" ON)
+option(MAIZVISION_USE_OPENCV "Habilitar OpenCV (camara y procesamiento)" ON)
+option(MAIZVISION_USE_ONNXRUNTIME "Habilitar ONNX Runtime (inferencia)" ON)
+option(MAIZVISION_USE_OPENMP "Habilitar OpenMP (paralelismo de hilos)" ON)
+option(MAIZVISION_USE_MPI "Habilitar MPI (procesamiento distribuido)" ON)
+
+if(MAIZVISION_USE_OPENCV)
+    find_package(OpenCV QUIET)
+    if(OpenCV_FOUND)
+        message(STATUS "[MaizVision] OpenCV encontrado: ${OpenCV_VERSION}")
+    else()
+        message(STATUS "[MaizVision] OpenCV NO encontrado (se omite por ahora)")
+    endif()
+endif()
+
+if(MAIZVISION_USE_ONNXRUNTIME)
+    find_package(onnxruntime QUIET CONFIG)
+    if(NOT onnxruntime_FOUND)
+        find_package(OnnxRuntime QUIET CONFIG)
+    endif()
+    if(onnxruntime_FOUND OR OnnxRuntime_FOUND)
+        message(STATUS "[MaizVision] ONNX Runtime encontrado")
+    else()
+        message(STATUS "[MaizVision] ONNX Runtime NO encontrado (se omite por ahora)")
+    endif()
+endif()
+
+if(MAIZVISION_USE_OPENMP)
+    find_package(OpenMP QUIET)
+    if(OpenMP_CXX_FOUND)
+        message(STATUS "[MaizVision] OpenMP encontrado")
+    else()
+        message(STATUS "[MaizVision] OpenMP NO encontrado (se omite por ahora)")
+    endif()
+endif()
+
+if(MAIZVISION_USE_MPI)
+    find_package(MPI QUIET COMPONENTS CXX)
+    if(MPI_CXX_FOUND)
+        message(STATUS "[MaizVision] MPI encontrado")
+    else()
+        message(STATUS "[MaizVision] MPI NO encontrado (se omite por ahora)")
+    endif()
+endif()
+
+add_library(maizvision_core
+    src/core/dataset.cpp
+    src/core/centroid_classifier.cpp
+    src/core/metrics.cpp
+)
+target_include_directories(maizvision_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_compile_features(maizvision_core PUBLIC cxx_std_17)
+
+add_executable(maizvision_sequential src/sequential/main.cpp)
+target_link_libraries(maizvision_sequential PRIVATE maizvision_core)
+
+if(MAIZVISION_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

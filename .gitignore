@@ -40,6 +40,8 @@ dataset/*
 *.txt
 !requirements.txt
 !requirements-torch.txt
+!CMakeLists.txt
+!tests/CMakeLists.txt
 
 # --- Modelos pesados ---
 models/*

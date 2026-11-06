@@ -3,7 +3,7 @@
 Sistema de visión artificial en tiempo real para la detección de posibles enfermedades en hojas de maíz mediante procesamiento paralelo y distribuido.
 
 **Asignatura:** Sistemas Paralelos y Distribuidos
-**Versión del documento:** Etapa 3.1 + Hito 2 — Clúster Docker (H2-1)
+**Versión del documento:** Hito 2 — Algoritmo secuencial (H2-2)
 
 ---
 
@@ -109,7 +109,7 @@ La descripción detallada de cada módulo está en [`docs/architecture.md`](docs
 | 9 | Integrar procesamiento híbrido | Pendiente |
 | 10 | Realizar benchmarks y elaborar informe | Pendiente |
 
-> Hito 2 en curso: clúster Docker (H2-1) y algoritmo sintético secuencial/OpenMP/MPI en las siguientes etapas.
+> Hito 2 en curso: clúster Docker (H2-1) completado y baseline secuencial Nearest Centroid (H2-2) implementado; OpenMP/MPI continúan en las siguientes etapas.
 
 El detalle, entregables y criterios de aceptación están en [`docs/development-plan.md`](docs/development-plan.md).
 
@@ -174,3 +174,18 @@ docker compose down
 ```
 
 La guía completa, límites de memoria, volúmenes y solución de problemas está en [`docs/cluster.md`](docs/cluster.md).
+
+## 11. Algoritmo secuencial (H2-2)
+
+H2-2 implementa un clasificador Nearest Centroid con datos sintéticos reproducibles. No usa imágenes reales ni detecta enfermedades; sirve como baseline determinista para comparar OpenMP, MPI y la versión híbrida.
+
+```powershell
+docker compose exec -T master bash -c '
+  cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/maizvision-build -j2
+  ctest --test-dir /tmp/maizvision-build --output-on-failure
+  /tmp/maizvision-build/maizvision_sequential --train 20000 --test 4000 --seed 42 --features 32
+'
+```
+
+La validación real en Docker obtuvo **CTest 5/5** y **accuracy global 0.999** (3996 correctas, 4 incorrectas) con 20.000 muestras de entrenamiento y 4.000 de prueba. El detalle está en [`docs/hito2/algoritmo-secuencial.md`](docs/hito2/algoritmo-secuencial.md).
