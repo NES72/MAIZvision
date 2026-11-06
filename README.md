@@ -3,7 +3,7 @@
 Sistema de visión artificial en tiempo real para la detección de posibles enfermedades en hojas de maíz mediante procesamiento paralelo y distribuido.
 
 **Asignatura:** Sistemas Paralelos y Distribuidos
-**Versión del documento:** Etapa 1 — Estructura y documentación
+**Versión del documento:** Etapa 3.1 + Hito 2 — Clúster Docker (H2-1)
 
 ---
 
@@ -73,6 +73,9 @@ El dataset **no se versiona** en Git. Se enlaza mediante la ruta configurada en 
 vision_artificial_proyect/
 ├── README.md
 ├── .gitignore
+├── .dockerignore
+├── .gitattributes
+├── compose.yaml           Clúster Docker de tres nodos
 ├── CMakeLists.txt
 ├── requirements.txt
 ├── .env.example
@@ -82,9 +85,9 @@ vision_artificial_proyect/
 ├── models/                Modelos ONNX entrenados (no versionado)
 ├── python/                Preparación, entrenamiento y exportación
 ├── src/                   Código principal en C++
-├── tests/                 Pruebas unitarias e integración
+├── tests/                 Pruebas unitarias, integración y clúster
 ├── infrastructure/        Docker y configuración del clúster
-├── scripts/               Scripts de ejecución
+├── scripts/               Scripts de dataset, clúster y ejecución
 ├── benchmarks/            Definiciones y utilidades de medición
 └── results/               Resultados experimentales
 ```
@@ -95,9 +98,9 @@ La descripción detallada de cada módulo está en [`docs/architecture.md`](docs
 
 | Etapa | Trabajo | Estado |
 |-------|---------|--------|
-| 1 | Crear estructura y documentación | En curso |
-| 2 | Preparar entorno Python y C++ | Pendiente |
-| 3 | Verificar y preparar el dataset | Pendiente |
+| 1 | Crear estructura y documentación | Completada |
+| 2 | Preparar entorno Python y C++ | Completada |
+| 3 | Verificar y preparar el dataset | Completada |
 | 4 | Entrenar YOLO11n y evaluar resultados | Pendiente |
 | 5 | Exportar a ONNX y probar inferencia | Pendiente |
 | 6 | Implementar cámara en tiempo real | Pendiente |
@@ -105,6 +108,8 @@ La descripción detallada de cada módulo está en [`docs/architecture.md`](docs
 | 8 | Implementar MPI | Pendiente |
 | 9 | Integrar procesamiento híbrido | Pendiente |
 | 10 | Realizar benchmarks y elaborar informe | Pendiente |
+
+> Hito 2 en curso: clúster Docker (H2-1) y algoritmo sintético secuencial/OpenMP/MPI en las siguientes etapas.
 
 El detalle, entregables y criterios de aceptación están en [`docs/development-plan.md`](docs/development-plan.md).
 
@@ -149,3 +154,23 @@ Verificado durante la Etapa 1:
 | OpenMPI (mpiexec) | No instalado |
 
 > Nota: Python 3.14 es muy reciente y puede no tener paquetes precompilados para todas las dependencias (PyTorch/Ultralytics). En la Etapa 2 se evaluará usar Python 3.11 o 3.12 para mayor compatibilidad.
+
+## 10. Clúster Docker (H2-1)
+
+El clúster local tiene tres nodos (`master`, `worker1`, `worker2`) sobre una única imagen Ubuntu 24.04 con GCC/G++, CMake 3.28.3, OpenMP y OpenMPI. `master` monta el repositorio en solo lectura en `/workspace/maizvision`; la compilación se hace en `/tmp/maizvision-build`. La red es interna, sin puertos SSH publicados al host.
+
+```powershell
+# Primera vez o tras cambiar el Dockerfile
+docker compose up -d --build
+
+# Inicio normal
+docker compose up -d
+
+# Verificación real: DNS, SSH, GCC/G++, OpenMP y MPI
+.\scripts\cluster\verify.ps1
+
+# Detención
+docker compose down
+```
+
+La guía completa, límites de memoria, volúmenes y solución de problemas está en [`docs/cluster.md`](docs/cluster.md).

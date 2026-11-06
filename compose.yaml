@@ -1,0 +1,107 @@
+name: maizvision
+
+x-cluster-image: &cluster-image
+  image: maizvision/cluster:24.04
+
+x-node-common: &node-common
+  <<: *cluster-image
+  restart: unless-stopped
+  networks:
+    - maizvision_net
+  command: ["bash", "/usr/local/bin/node-entrypoint.sh"]
+  expose:
+    - "22"
+  healthcheck:
+    test: ["CMD", "nc", "-z", "127.0.0.1", "22"]
+    interval: 5s
+    timeout: 3s
+    retries: 30
+    start_period: 10s
+
+services:
+  master:
+    <<: *node-common
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    container_name: maizvision-master
+    hostname: master
+    cpus: "2.0"
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    volumes:
+      - ssh_keys:/keys:ro
+      - cluster_shared:/cluster
+      - master_ssh_host:/etc/ssh/host_keys
+      - type: bind
+        source: .
+        target: /workspace/maizvision
+        read_only: true
+
+  worker1:
+    <<: *node-common
+    container_name: maizvision-worker1
+    hostname: worker1
+    cpus: "1.0"
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 192
+    volumes:
+      - ssh_keys:/keys:ro
+      - cluster_shared:/cluster
+      - worker1_ssh_host:/etc/ssh/host_keys
+
+  worker2:
+    <<: *node-common
+    container_name: maizvision-worker2
+    hostname: worker2
+    cpus: "1.0"
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 192
+    volumes:
+      - ssh_keys:/keys:ro
+      - cluster_shared:/cluster
+      - worker2_ssh_host:/etc/ssh/host_keys
+
+  ssh-init:
+    <<: *cluster-image
+    container_name: maizvision-ssh-init
+    hostname: ssh-init
+    command: ["bash", "/usr/local/bin/ssh-init.sh"]
+    restart: "no"
+    cpus: "1.0"
+    mem_limit: 256m
+    memswap_limit: 256m
+    networks:
+      - maizvision_net
+    volumes:
+      - ssh_keys:/keys
+    depends_on:
+      master:
+        condition: service_healthy
+      worker1:
+        condition: service_healthy
+      worker2:
+        condition: service_healthy
+
+networks:
+  maizvision_net:
+    name: maizvision_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  ssh_keys:
+    name: maizvision_ssh_keys
+  cluster_shared:
+    name: maizvision_cluster_shared
+  master_ssh_host:
+    name: maizvision_master_ssh_host
+  worker1_ssh_host:
+    name: maizvision_worker1_ssh_host
+  worker2_ssh_host:
+    name: maizvision_worker2_ssh_host
