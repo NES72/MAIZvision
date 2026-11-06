@@ -44,6 +44,7 @@ dataset/*
 # --- Modelos pesados ---
 models/*
 !models/README.md
+!models/classes.txt
 *.onnx
 *.pt
 *.pth
@@ -86,6 +87,18 @@ benchmarks/output/*
 secrets.*
 credentials.*
 
+# --- Claves SSH y certificados privados ---
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+*.ppk
+*.p12
+*.pfx
+*.jks
+*.keystore
+infrastructure/docker/ssh/
+
 # --- Sistema operativo ---
 Thumbs.db
 ehthumbs.db
@@ -107,3 +120,17 @@ logs/
 tmp/
 temp/
 *.tmp
+
+# --- Dataset: configuración y procedencia que SÍ se versionan ---
+!dataset/data.yaml
+!dataset/data.local.yaml
+!dataset/README.dataset.txt
+!dataset/README.roboflow.txt
+
+# --- Manifiestos del dataset (versionables) ---
+!dataset/manifests/
+!dataset/manifests/*.csv
+!dataset/manifests/*.json
+
+# --- Dataset procesado (regenerable, no versionar) ---
+dataset/processed/

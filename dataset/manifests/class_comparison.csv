@@ -1,0 +1,21 @@
+split,class_id,class_name,original_boxes,processed_boxes,box_difference,original_images,processed_images,image_difference
+train,0,Common rust,1374,1365,-9,1346,1337,-9
+train,1,Gray leaf spot,1344,1340,-4,1322,1318,-4
+train,2,Healthy,1442,1442,0,1416,1416,0
+train,3,Leaf blight,1502,1502,0,1396,1396,0
+train,4,Maize streak virus,1282,1258,-24,1122,1099,-23
+valid,0,Common rust,78,78,0,77,77,0
+valid,1,Gray leaf spot,80,80,0,78,78,0
+valid,2,Healthy,83,83,0,83,83,0
+valid,3,Leaf blight,104,104,0,100,100,0
+valid,4,Maize streak virus,83,79,-4,75,71,-4
+test,0,Common rust,92,92,0,86,86,0
+test,1,Gray leaf spot,89,89,0,89,89,0
+test,2,Healthy,82,82,0,81,81,0
+test,3,Leaf blight,79,79,0,76,76,0
+test,4,Maize streak virus,87,87,0,80,80,0
+totals,0,Common rust,1544,1535,-9,1509,1500,-9
+totals,1,Gray leaf spot,1513,1509,-4,1489,1485,-4
+totals,2,Healthy,1607,1607,0,1580,1580,0
+totals,3,Leaf blight,1685,1685,0,1572,1572,0
+totals,4,Maize streak virus,1452,1424,-28,1277,1250,-27

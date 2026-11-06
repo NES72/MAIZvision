@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 5
+names: ['Common rust', 'Gray leaf spot', 'Healthy', 'Leaf blight', 'Maize streak virus']
+
+roboflow:
+  workspace: detection-of-corn-crop-diseases-using-yolov8
+  project: maize-leaf-disease-dataset-zs2kf
+  version: 5
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/detection-of-corn-crop-diseases-using-yolov8/maize-leaf-disease-dataset-zs2kf/dataset/5

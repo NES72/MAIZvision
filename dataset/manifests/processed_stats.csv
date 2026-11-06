@@ -1,0 +1,21 @@
+split,class_id,class_name,images_with_class,boxes
+train,0,Common rust,1337,1365
+train,1,Gray leaf spot,1318,1340
+train,2,Healthy,1416,1442
+train,3,Leaf blight,1396,1502
+train,4,Maize streak virus,1099,1258
+valid,0,Common rust,77,78
+valid,1,Gray leaf spot,78,80
+valid,2,Healthy,83,83
+valid,3,Leaf blight,100,104
+valid,4,Maize streak virus,71,79
+test,0,Common rust,86,92
+test,1,Gray leaf spot,89,89
+test,2,Healthy,81,82
+test,3,Leaf blight,76,79
+test,4,Maize streak virus,80,87
+total,0,Common rust,1500,1535
+total,1,Gray leaf spot,1485,1509
+total,2,Healthy,1580,1607
+total,3,Leaf blight,1572,1685
+total,4,Maize streak virus,1250,1424

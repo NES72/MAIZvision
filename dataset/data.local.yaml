@@ -1,0 +1,11 @@
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 5
+names:
+  - Common rust
+  - Gray leaf spot
+  - Healthy
+  - Leaf blight
+  - Maize streak virus

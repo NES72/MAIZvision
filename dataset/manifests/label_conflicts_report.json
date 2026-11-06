@@ -1,0 +1,9 @@
+{
+  "total_duplicate_groups": 119,
+  "groups_with_label_conflict": 119,
+  "groups_with_count_mismatch": 20,
+  "groups_with_class_mismatch": 0,
+  "groups_with_large_coordinate_difference_gt_0_05": 52,
+  "groups_without_comparable_pairs": 20,
+  "notes": "Un grupo tiene conflicto si las etiquetas no son identicas tras redondear a 6 decimales. La diferencia de coordenadas solo se calcula para pares con el mismo numero de cajas y el mismo conjunto de clases."
+}

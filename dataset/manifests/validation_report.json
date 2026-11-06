@@ -1,0 +1,295 @@
+{
+  "dataset_root": "dataset",
+  "processed_root": "dataset/processed",
+  "checks": {
+    "image_label_correspondence": true,
+    "all_processed_images_have_boxes": true,
+    "zero_polygon_lines": true,
+    "coordinates_valid": true,
+    "classes_between_0_and_4": true,
+    "no_cross_split_duplicates": true,
+    "data_yaml_exists": true,
+    "data_yaml_paths_exist": true
+  },
+  "all_checks_passed": true,
+  "violations": [],
+  "cross_split_duplicate_groups": 0,
+  "cross_split_duplicate_files": 0,
+  "within_split_duplicate_groups": 79,
+  "within_split_duplicate_files": 158,
+  "polygon_lines_remaining": 0,
+  "invalid_lines_remaining": 0,
+  "processed_size_bytes": 696432769,
+  "original_stats": {
+    "splits": {
+      "train": {
+        "images": 6602,
+        "labels": 6602,
+        "label_lines": 6944,
+        "bbox_lines": 6928,
+        "polygon_lines": 16,
+        "invalid_lines": 0,
+        "boxes_after_conversion": 6944,
+        "missing_labels": 0,
+        "images_without_boxes": 0,
+        "classes": {
+          "0": {
+            "images": 1346,
+            "boxes": 1374
+          },
+          "1": {
+            "images": 1322,
+            "boxes": 1344
+          },
+          "2": {
+            "images": 1416,
+            "boxes": 1442
+          },
+          "3": {
+            "images": 1396,
+            "boxes": 1502
+          },
+          "4": {
+            "images": 1122,
+            "boxes": 1282
+          }
+        }
+      },
+      "valid": {
+        "images": 413,
+        "labels": 413,
+        "label_lines": 428,
+        "bbox_lines": 428,
+        "polygon_lines": 0,
+        "invalid_lines": 0,
+        "boxes_after_conversion": 428,
+        "missing_labels": 0,
+        "images_without_boxes": 0,
+        "classes": {
+          "0": {
+            "images": 77,
+            "boxes": 78
+          },
+          "1": {
+            "images": 78,
+            "boxes": 80
+          },
+          "2": {
+            "images": 83,
+            "boxes": 83
+          },
+          "3": {
+            "images": 100,
+            "boxes": 104
+          },
+          "4": {
+            "images": 75,
+            "boxes": 83
+          }
+        }
+      },
+      "test": {
+        "images": 412,
+        "labels": 412,
+        "label_lines": 429,
+        "bbox_lines": 428,
+        "polygon_lines": 1,
+        "invalid_lines": 0,
+        "boxes_after_conversion": 429,
+        "missing_labels": 0,
+        "images_without_boxes": 0,
+        "classes": {
+          "0": {
+            "images": 86,
+            "boxes": 92
+          },
+          "1": {
+            "images": 89,
+            "boxes": 89
+          },
+          "2": {
+            "images": 81,
+            "boxes": 82
+          },
+          "3": {
+            "images": 76,
+            "boxes": 79
+          },
+          "4": {
+            "images": 80,
+            "boxes": 87
+          }
+        }
+      }
+    },
+    "totals": {
+      "images": 7427,
+      "labels": 7427,
+      "label_lines": 7801,
+      "bbox_lines": 7784,
+      "polygon_lines": 17,
+      "invalid_lines": 0,
+      "boxes_after_conversion": 7801,
+      "missing_labels": 0,
+      "images_without_boxes": 0,
+      "classes": {
+        "0": {
+          "images": 1509,
+          "boxes": 1544
+        },
+        "1": {
+          "images": 1489,
+          "boxes": 1513
+        },
+        "2": {
+          "images": 1580,
+          "boxes": 1607
+        },
+        "3": {
+          "images": 1572,
+          "boxes": 1685
+        },
+        "4": {
+          "images": 1277,
+          "boxes": 1452
+        }
+      }
+    }
+  },
+  "processed_stats": {
+    "splits": {
+      "train": {
+        "images": 6566,
+        "labels": 6566,
+        "label_lines": 6907,
+        "bbox_lines": 6907,
+        "polygon_lines": 0,
+        "invalid_lines": 0,
+        "boxes_after_conversion": 6907,
+        "missing_labels": 0,
+        "images_without_boxes": 0,
+        "classes": {
+          "0": {
+            "images": 1337,
+            "boxes": 1365
+          },
+          "1": {
+            "images": 1318,
+            "boxes": 1340
+          },
+          "2": {
+            "images": 1416,
+            "boxes": 1442
+          },
+          "3": {
+            "images": 1396,
+            "boxes": 1502
+          },
+          "4": {
+            "images": 1099,
+            "boxes": 1258
+          }
+        }
+      },
+      "valid": {
+        "images": 409,
+        "labels": 409,
+        "label_lines": 424,
+        "bbox_lines": 424,
+        "polygon_lines": 0,
+        "invalid_lines": 0,
+        "boxes_after_conversion": 424,
+        "missing_labels": 0,
+        "images_without_boxes": 0,
+        "classes": {
+          "0": {
+            "images": 77,
+            "boxes": 78
+          },
+          "1": {
+            "images": 78,
+            "boxes": 80
+          },
+          "2": {
+            "images": 83,
+            "boxes": 83
+          },
+          "3": {
+            "images": 100,
+            "boxes": 104
+          },
+          "4": {
+            "images": 71,
+            "boxes": 79
+          }
+        }
+      },
+      "test": {
+        "images": 412,
+        "labels": 412,
+        "label_lines": 429,
+        "bbox_lines": 429,
+        "polygon_lines": 0,
+        "invalid_lines": 0,
+        "boxes_after_conversion": 429,
+        "missing_labels": 0,
+        "images_without_boxes": 0,
+        "classes": {
+          "0": {
+            "images": 86,
+            "boxes": 92
+          },
+          "1": {
+            "images": 89,
+            "boxes": 89
+          },
+          "2": {
+            "images": 81,
+            "boxes": 82
+          },
+          "3": {
+            "images": 76,
+            "boxes": 79
+          },
+          "4": {
+            "images": 80,
+            "boxes": 87
+          }
+        }
+      }
+    },
+    "totals": {
+      "images": 7387,
+      "labels": 7387,
+      "label_lines": 7760,
+      "bbox_lines": 7760,
+      "polygon_lines": 0,
+      "invalid_lines": 0,
+      "boxes_after_conversion": 7760,
+      "missing_labels": 0,
+      "images_without_boxes": 0,
+      "classes": {
+        "0": {
+          "images": 1500,
+          "boxes": 1535
+        },
+        "1": {
+          "images": 1485,
+          "boxes": 1509
+        },
+        "2": {
+          "images": 1580,
+          "boxes": 1607
+        },
+        "3": {
+          "images": 1572,
+          "boxes": 1685
+        },
+        "4": {
+          "images": 1250,
+          "boxes": 1424
+        }
+      }
+    }
+  }
+}

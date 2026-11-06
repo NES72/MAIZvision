@@ -1,0 +1,35 @@
+{
+  "generated_at_utc": "2026-11-06T10:43:44.346227+00:00",
+  "dataset_root": "dataset",
+  "total_images": 7427,
+  "unique_hashes": 7308,
+  "duplicate_groups": 119,
+  "duplicate_files": 238,
+  "cross_split_groups": 40,
+  "cross_split_files": 80,
+  "within_split_groups": 79,
+  "within_split_files": 158,
+  "proposed_exclusions": 40,
+  "label_conflict_groups": 119,
+  "all_no_box_groups": 0,
+  "missing_labels": 0,
+  "target_split_counts": {
+    "train": 78,
+    "valid": 16,
+    "test": 25
+  },
+  "exclusion_split_counts": {
+    "train": 36,
+    "valid": 4,
+    "test": 0
+  },
+  "policy": "Para cada grupo duplicado se elige el split con mayor numero de cajas tras convertir poligonos; en empate se prefiere test, luego valid, luego train. Se conservan todas las copias del split destino y se proponen exclusiones solo para copias de otros splits.",
+  "notes": "Los duplicados dentro de un mismo split no se excluyen. Las imagenes sin cajas despues de la conversion se excluiran en la fase de procesamiento.",
+  "class_names": [
+    "Common rust",
+    "Gray leaf spot",
+    "Healthy",
+    "Leaf blight",
+    "Maize streak virus"
+  ]
+}
