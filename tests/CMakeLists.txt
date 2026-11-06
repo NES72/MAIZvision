@@ -9,6 +9,18 @@ maizvision_add_test(test_centroid_classifier unit/test_centroid_classifier.cpp)
 maizvision_add_test(test_metrics unit/test_metrics.cpp)
 maizvision_add_test(test_sequential_pipeline integration/test_sequential_pipeline.cpp)
 
+add_executable(test_openmp_classifier unit/test_openmp_classifier.cpp)
+target_link_libraries(test_openmp_classifier PRIVATE maizvision_openmp_core)
+add_test(NAME test_openmp_classifier COMMAND test_openmp_classifier)
+
+add_test(NAME openmp_binary
+    COMMAND $<TARGET_FILE:maizvision_openmp>
+    --train 20000
+    --test 4000
+    --seed 42
+    --features 32
+    --threads 2)
+
 add_test(NAME sequential_binary
     COMMAND $<TARGET_FILE:maizvision_sequential>
     --train 1000

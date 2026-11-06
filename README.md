@@ -3,7 +3,7 @@
 Sistema de visión artificial en tiempo real para la detección de posibles enfermedades en hojas de maíz mediante procesamiento paralelo y distribuido.
 
 **Asignatura:** Sistemas Paralelos y Distribuidos
-**Versión del documento:** Hito 2 — Algoritmo secuencial (H2-2)
+**Versión del documento:** Hito 2 — OpenMP (H2-3)
 
 ---
 
@@ -109,7 +109,7 @@ La descripción detallada de cada módulo está en [`docs/architecture.md`](docs
 | 9 | Integrar procesamiento híbrido | Pendiente |
 | 10 | Realizar benchmarks y elaborar informe | Pendiente |
 
-> Hito 2 en curso: clúster Docker (H2-1) completado y baseline secuencial Nearest Centroid (H2-2) implementado; OpenMP/MPI continúan en las siguientes etapas.
+> Hito 2 en curso: clúster Docker (H2-1), baseline secuencial Nearest Centroid (H2-2) y paralelización OpenMP (H2-3) completados; MPI continúa en la siguiente etapa.
 
 El detalle, entregables y criterios de aceptación están en [`docs/development-plan.md`](docs/development-plan.md).
 
@@ -189,3 +189,18 @@ docker compose exec -T master bash -c '
 ```
 
 La validación real en Docker obtuvo **CTest 5/5** y **accuracy global 0.999** (3996 correctas, 4 incorrectas) con 20.000 muestras de entrenamiento y 4.000 de prueba. El detalle está en [`docs/hito2/algoritmo-secuencial.md`](docs/hito2/algoritmo-secuencial.md).
+
+## 12. OpenMP (H2-3)
+
+H2-3 paraleliza solo la clasificación con OpenMP dentro de `master`. Los centroides se comparten en solo lectura y cada hilo escribe una posición independiente del vector de predicciones, por lo que no hay condición de carrera. La versión secuencial permanece intacta como baseline.
+
+```powershell
+docker compose exec -T master bash -c '
+  cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/maizvision-build -j2
+  ctest --test-dir /tmp/maizvision-build --output-on-failure
+  /tmp/maizvision-build/maizvision_openmp --train 20000 --test 4000 --seed 42 --features 32 --threads 2
+'
+```
+
+La validación real obtuvo **CTest 7/7**, equivalencia exacta de predicciones con la versión secuencial y la misma matriz de referencia (accuracy 0.999). El benchmark separado midió 4.000, 20.000, 100.000 y 250.000 muestras de prueba; OpenMP mejoró en varias configuraciones, pero no de forma uniforme. El detalle está en [`docs/hito2/openmp.md`](docs/hito2/openmp.md).

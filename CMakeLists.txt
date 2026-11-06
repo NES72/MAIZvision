@@ -42,12 +42,8 @@ if(MAIZVISION_USE_ONNXRUNTIME)
 endif()
 
 if(MAIZVISION_USE_OPENMP)
-    find_package(OpenMP QUIET)
-    if(OpenMP_CXX_FOUND)
-        message(STATUS "[MaizVision] OpenMP encontrado")
-    else()
-        message(STATUS "[MaizVision] OpenMP NO encontrado (se omite por ahora)")
-    endif()
+    find_package(OpenMP REQUIRED)
+    message(STATUS "[MaizVision] OpenMP encontrado")
 endif()
 
 if(MAIZVISION_USE_MPI)
@@ -69,6 +65,16 @@ target_compile_features(maizvision_core PUBLIC cxx_std_17)
 
 add_executable(maizvision_sequential src/sequential/main.cpp)
 target_link_libraries(maizvision_sequential PRIVATE maizvision_core)
+
+add_library(maizvision_openmp_core src/openmp/centroid_classifier_omp.cpp)
+target_include_directories(maizvision_openmp_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(maizvision_openmp_core PUBLIC maizvision_core OpenMP::OpenMP_CXX)
+
+add_executable(maizvision_openmp src/openmp/main.cpp)
+target_link_libraries(maizvision_openmp PRIVATE maizvision_openmp_core)
+
+add_executable(maizvision_benchmark src/benchmark/main.cpp)
+target_link_libraries(maizvision_benchmark PRIVATE maizvision_openmp_core)
 
 if(MAIZVISION_BUILD_TESTS)
     enable_testing()
