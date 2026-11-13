@@ -14,11 +14,11 @@ inline constexpr std::size_t kDefaultTrainSamples = 20000;
 inline constexpr std::size_t kDefaultTestSamples = 4000;
 
 inline const std::array<std::string, kNumClasses> kClassNames = {
-    "Common rust",
-    "Gray leaf spot",
-    "Healthy",
-    "Leaf blight",
-    "Maize streak virus",
+    "roya común",
+    "mancha gris",
+    "hoja saludable",
+    "tizón foliar",
+    "virus del rayado del maíz",
 };
 
 using FeatureVector = std::vector<double>;
