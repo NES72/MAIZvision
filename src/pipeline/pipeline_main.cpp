@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <atomic>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -30,6 +31,17 @@ using namespace maizvision::backend;
 using namespace maizvision::pipeline;
 
 std::mutex g_mpiMutex;
+
+// Metricas del pipeline (F6).
+std::atomic<long long> g_totalFrames{0};
+std::atomic<long long> g_acceptedFrames{0};
+std::atomic<long long> g_rejectedFrames{0};
+std::atomic<long long> g_droppedFrames{0};
+std::mutex g_timingMutex;
+double g_totalWallMs = 0.0;
+double g_minWallMs = 1e9;
+double g_maxWallMs = 0.0;
+std::chrono::steady_clock::time_point g_startTime = std::chrono::steady_clock::now();
 
 std::string jsonString(const std::string& value) {
     std::string result = "\"";
@@ -247,6 +259,34 @@ int main(int argc, char** argv) {
 
             const std::string path = normalizePath(request.path);
 
+            if (request.method == "GET" && path == "/metrics") {
+                response.status = 200;
+                const auto now = std::chrono::steady_clock::now();
+                const double elapsed = std::chrono::duration<double>(now - g_startTime).count();
+                double avgWall = 0, minWall = 0, maxWall = 0;
+                {
+                    std::lock_guard<std::mutex> tlock(g_timingMutex);
+                    long long total = g_totalFrames.load();
+                    avgWall = total > 0 ? g_totalWallMs / total : 0.0;
+                    minWall = (g_minWallMs < 1e9) ? g_minWallMs : 0.0;
+                    maxWall = g_maxWallMs;
+                }
+                std::ostringstream m;
+                m << "{\"service\":\"maizvision-pipeline\""
+                  << ",\"uptime_s\":" << std::fixed << std::setprecision(1) << elapsed
+                  << ",\"frames_total\":" << g_totalFrames.load()
+                  << ",\"frames_accepted\":" << g_acceptedFrames.load()
+                  << ",\"frames_rejected\":" << g_rejectedFrames.load()
+                  << ",\"frames_dropped\":" << g_droppedFrames.load()
+                  << ",\"fps\":" << std::setprecision(2) << (elapsed > 0 ? (double)g_totalFrames.load() / elapsed : 0.0)
+                  << ",\"latency_ms\":{\"avg\":" << std::setprecision(3) << avgWall
+                  << ",\"min\":" << minWall
+                  << ",\"max\":" << maxWall << "}"
+                  << ",\"ranks\":" << size << "}";
+                response.body = m.str();
+                return response;
+            }
+
             if (request.method == "GET" && path == "/health") {
                 response.status = 200;
                 std::ostringstream h;
@@ -318,6 +358,18 @@ int main(int argc, char** argv) {
                     response.status = 504;
                     response.body = "{\"error\":\"Timeout esperando resultado del pipeline\"}";
                     return response;
+                }
+
+                // Registrar metricas (F6).
+                g_totalFrames.fetch_add(1);
+                if (result.valid) g_acceptedFrames.fetch_add(1);
+                else g_rejectedFrames.fetch_add(1);
+                {
+                    std::lock_guard<std::mutex> tlock(g_timingMutex);
+                    double w = result.stageMs[1] > 0 ? result.stageMs[1] : 0.0;
+                    g_totalWallMs += w;
+                    if (w < g_minWallMs) g_minWallMs = w;
+                    if (w > g_maxWallMs) g_maxWallMs = w;
                 }
 
                 std::ostringstream body;
