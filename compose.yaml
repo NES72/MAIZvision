@@ -30,6 +30,8 @@ services:
     mem_limit: 1g
     memswap_limit: 1g
     pids_limit: 256
+    ports:
+      - "8000:8000"
     volumes:
       - ssh_keys:/keys:ro
       - cluster_shared:/cluster
