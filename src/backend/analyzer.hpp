@@ -35,6 +35,8 @@ struct AnalysisOutcome {
     std::string error;
     int errorStatus = 500;
     std::string mode;
+    bool valid = true;
+    std::string reason = "ok";
     std::string className;
     int classId = -1;
     double confidence = 0.0;

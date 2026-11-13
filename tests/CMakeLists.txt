@@ -51,6 +51,12 @@ if(TARGET maizvision_vision)
     add_test(NAME test_image_preprocessor COMMAND test_image_preprocessor)
 endif()
 
+if(TARGET maizvision_pipeline)
+    add_executable(test_quality_gate unit/test_quality_gate.cpp)
+    target_link_libraries(test_quality_gate PRIVATE maizvision_pipeline)
+    add_test(NAME test_quality_gate COMMAND test_quality_gate)
+endif()
+
 if(TARGET maizvision_inference)
     add_executable(test_onnx_softmax unit/test_onnx_softmax.cpp)
     target_link_libraries(test_onnx_softmax PRIVATE maizvision_inference)

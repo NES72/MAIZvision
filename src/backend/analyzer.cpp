@@ -1,6 +1,10 @@
 #include "backend/analyzer.hpp"
 
 #include "inference/model_metadata.hpp"
+#include "pipeline/quality_gate.hpp"
+
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include <chrono>
 #include <fcntl.h>
@@ -554,10 +558,36 @@ AnalysisOutcome analyzeImagePersistent(PersistentClassifier& classifier,
 
     const auto wallStart = std::chrono::steady_clock::now();
 
-    // Decodificar y preprocesar la imagen en memoria (sin escribir a disco).
+    // Decodificar la imagen en memoria.
+    cv::Mat rgb;
+    try {
+        std::vector<uchar> buffer(imageBytes.begin(), imageBytes.end());
+        const cv::Mat bgr = cv::imdecode(buffer, cv::IMREAD_COLOR | cv::IMREAD_IGNORE_ORIENTATION);
+        if (bgr.empty()) {
+            throw std::invalid_argument("No se pudo decodificar la imagen");
+        }
+        cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
+    } catch (const std::exception& exception) {
+        outcome.error = exception.what();
+        outcome.errorStatus = 422;
+        return outcome;
+    }
+
+    // Gate de calidad de Worker1 (heuristico OpenCV).
+    const maizvision::QualityGateResult gate =
+        maizvision::evaluateQuality(rgb, maizvision::QualityGateConfig{});
+    if (!gate.valid) {
+        outcome.ok = true;
+        outcome.valid = false;
+        outcome.reason = gate.reason;
+        outcome.wallMs = gate.stageMs;
+        return outcome;
+    }
+
+    // Preprocesar la imagen para el modelo.
     maizvision::ImageTensor tensor;
     try {
-        tensor = maizvision::preprocessImageBytes(imageBytes, classifier.preprocessConfig);
+        tensor = maizvision::preprocessRgb(rgb, classifier.preprocessConfig);
     } catch (const std::exception& exception) {
         outcome.error = exception.what();
         outcome.errorStatus = 422;

@@ -248,13 +248,19 @@ if(MAIZVISION_USE_MPI AND MAIZVISION_USE_OPENMP)
     )
 endif()
 
+# Biblioteca del pipeline: gate de calidad de Worker1 (OpenCV).
+if(MAIZVISION_USE_OPENCV)
+    add_library(maizvision_pipeline STATIC src/pipeline/quality_gate.cpp)
+    target_include_directories(maizvision_pipeline PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(maizvision_pipeline PUBLIC maizvision_vision)
+endif()
+
 if(MAIZVISION_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
 
-# Backend HTTP para la interfaz web. Solo usa la biblioteca estandar de C++17,
-# por lo que no requiere dependencias adicionales en la imagen del cluster.
+# Backend HTTP para la interfaz web.
 add_executable(maizvision_backend
     src/backend/main.cpp
     src/backend/http_server.cpp
@@ -265,11 +271,12 @@ target_include_directories(maizvision_backend PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 target_compile_features(maizvision_backend PRIVATE cxx_std_17)
 find_package(Threads REQUIRED)
 target_link_libraries(maizvision_backend PRIVATE Threads::Threads)
-# F2: el backend ahora mantiene una sesion ONNX persistente, por lo que
-# necesita OpenCV (preprocesado) y ONNX Runtime (inferencia).
 if(TARGET maizvision_vision)
     target_link_libraries(maizvision_backend PRIVATE maizvision_vision)
 endif()
 if(TARGET maizvision_inference)
     target_link_libraries(maizvision_backend PRIVATE maizvision_inference)
+endif()
+if(TARGET maizvision_pipeline)
+    target_link_libraries(maizvision_backend PRIVATE maizvision_pipeline)
 endif()

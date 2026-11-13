@@ -1,0 +1,31 @@
+#pragma once
+
+#include <string>
+
+#include <opencv2/core.hpp>
+
+namespace maizvision {
+
+struct QualityGateConfig {
+    double sharpnessMin = 30.0;
+    double brightnessMin = 20.0;
+    double brightnessMax = 245.0;
+    double leafAreaMin = 0.05;
+    double greenRatioMin = 0.02;
+    int minSidePixels = 120;
+};
+
+struct QualityGateResult {
+    bool valid = false;
+    std::string reason = "no_leaf";
+    double sharpness = 0.0;
+    double brightness = 0.0;
+    double leafAreaRatio = 0.0;
+    double greenRatio = 0.0;
+    double stageMs = 0.0;
+};
+
+// Evalua la calidad de un fotograma RGB. No modifica la entrada.
+QualityGateResult evaluateQuality(const cv::Mat& rgb, const QualityGateConfig& config = {});
+
+}  // namespace maizvision

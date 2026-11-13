@@ -416,6 +416,19 @@ int main() {
                     return response;
                 }
 
+                // F3: si el gate de Worker1 rechazo el fotograma, devolver un
+                // diagnostico no valido sin clasificacion.
+                if (!outcome.valid) {
+                    std::vector<std::pair<std::string, std::string>> rejectedMembers;
+                    rejectedMembers.emplace_back("valid", "false");
+                    rejectedMembers.emplace_back("reason", jsonString(outcome.reason));
+                    rejectedMembers.emplace_back("mode", jsonString(outcome.mode));
+                    rejectedMembers.emplace_back("wall_ms", jsonNumber(outcome.wallMs));
+                    response.status = 200;
+                    response.body = joinMembers(rejectedMembers);
+                    return response;
+                }
+
                 std::vector<std::string> probabilityItems;
                 for (const auto& probability : outcome.probabilities) {
                     probabilityItems.push_back(
@@ -424,11 +437,8 @@ int main() {
                 }
 
                 std::vector<std::pair<std::string, std::string>> members;
-                // F1: el diagnostico se considera valido mientras no exista el gate
-                // de Worker1 (F3). En F3/F4 el backend derivara este campo del
-                // resultado del gate en lugar de asumir siempre "true".
-                members.emplace_back("valid", "true");
-                members.emplace_back("reason", jsonString("ok"));
+                members.emplace_back("valid", outcome.valid ? "true" : "false");
+                members.emplace_back("reason", jsonString(outcome.reason));
                 members.emplace_back("class_id", jsonInteger(outcome.classId));
                 members.emplace_back("class_name", jsonString(outcome.className));
                 members.emplace_back("confidence", jsonNumber(outcome.confidence));
