@@ -141,3 +141,8 @@ dataset/processed/
 
 # Notas personales de OpenCode
 /oc.md
+
+# Interfaz web (dependencias y compilacion)
+web/node_modules/
+web/dist/
+web/.vite/
