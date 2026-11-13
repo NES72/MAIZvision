@@ -57,11 +57,11 @@ No incluye:
 
 | ID | Clase |
 |----|-------|
-| 0 | Common rust |
-| 1 | Gray leaf spot |
-| 2 | Healthy |
-| 3 | Leaf blight |
-| 4 | Maize streak virus |
+| 0 | roya común |
+| 1 | mancha gris |
+| 2 | hoja saludable |
+| 3 | tizón foliar |
+| 4 | virus del rayado del maíz |
 
 El dataset **no se versiona** en Git. Se enlaza mediante la ruta configurada en `.env`. Ver [`dataset/README.md`](dataset/README.md).
 
