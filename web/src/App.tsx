@@ -56,6 +56,12 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [image, setImage] = useState<SelectedImage | null>(null);
   const [modality, setModality] = useState<ModalityId>(DEFAULT_SETTINGS.defaultModality);
+  // Ref espejo de modality para que analyzeAndRecord lea siempre el valor vigente
+  // sin re-crearse en cada cambio (evita stale closures en el bucle de camara).
+  const modalityRef = useRef<ModalityId>(DEFAULT_SETTINGS.defaultModality);
+  useEffect(() => {
+    modalityRef.current = modality;
+  }, [modality]);
   const [settings, setSettings] = useState<AppSettings>(readSettings);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
@@ -197,8 +203,9 @@ export default function App() {
       file: File,
       source: AnalysisSource,
       filename: string,
+      signal?: AbortSignal,
     ): Promise<AnalysisResponse> => {
-      const result = await requestAnalysis(settings.apiBaseUrl, file, modality);
+      const result = await requestAnalysis(settings.apiBaseUrl, file, modalityRef.current, signal);
       setAnalysis(result);
 
       const thumbnail = await createThumbnail(file);
@@ -207,6 +214,8 @@ export default function App() {
         createdAt: new Date().toISOString(),
         source,
         filename,
+        valid: result.valid,
+        reason: result.reason,
         mode: result.mode,
         classId: result.classId,
         className: result.className,
@@ -226,11 +235,16 @@ export default function App() {
       }
       return result;
     },
-    [modality, notify, refreshHistory, settings.apiBaseUrl],
+    [notify, refreshHistory, settings.apiBaseUrl],
   );
 
   const runAnalysis = useCallback(
-    async (file: File, source: AnalysisSource, filename: string) => {
+    async (
+      file: File,
+      source: AnalysisSource,
+      filename: string,
+      options?: { navigate?: boolean },
+    ) => {
       if (analysisStatus === "running") {
         return;
       }
@@ -240,7 +254,9 @@ export default function App() {
       try {
         const result = await analyzeAndRecord(file, source, filename);
         notify(`Predicción recibida: ${result.className}.`, "success");
-        navigate("resultados");
+        if (options?.navigate !== false) {
+          navigate("resultados");
+        }
       } catch (error) {
         setAnalysisStatus("error");
         setAnalysisError(
@@ -255,9 +271,26 @@ export default function App() {
   );
 
   const runCameraAnalysis = useCallback(
-    async (file: File, filename: string): Promise<AnalysisResponse> =>
-      analyzeAndRecord(file, "camera", filename),
-    [analyzeAndRecord],
+    async (file: File, filename: string, signal?: AbortSignal): Promise<AnalysisResponse> => {
+      if (analysisStatus === "running") {
+        throw new Error("Ya hay un análisis en curso.");
+      }
+      setAnalysisStatus("running");
+      setAnalysisError(null);
+      try {
+        const result = await analyzeAndRecord(file, "camera", filename, signal);
+        return result;
+      } catch (error) {
+        setAnalysisStatus("error");
+        setAnalysisError(
+          error instanceof Error ? error.message : "El análisis falló sin detalle.",
+        );
+        throw error;
+      } finally {
+        setAnalysisStatus("idle");
+      }
+    },
+    [analysisStatus, analyzeAndRecord],
   );
 
   const saveSettings = useCallback((next: AppSettings) => {
@@ -301,7 +334,7 @@ export default function App() {
             analysisError={analysisError}
             analysisStatus={analysisStatus}
             modality={modality}
-            onAnalyze={(file, source, filename) => runAnalysis(file, source, filename)}
+            onAnalyze={(file, source, filename) => runAnalysis(file, source, filename, { navigate: false })}
             onModalityChange={setModality}
             onRunCameraAnalysis={(file, filename) => runCameraAnalysis(file, filename)}
           />

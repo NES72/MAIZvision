@@ -12,7 +12,7 @@ interface CamaraPageProps {
     source: AnalysisSource,
     filename: string,
   ) => Promise<void>;
-  onRunCameraAnalysis: (file: File, filename: string) => Promise<AnalysisResponse>;
+  onRunCameraAnalysis: (file: File, filename: string, signal?: AbortSignal) => Promise<AnalysisResponse>;
   analysisStatus: "idle" | "running" | "error";
   analysisError: string | null;
   modality: ModalityId;
@@ -41,7 +41,6 @@ interface LatestAnalysis {
   finishedAt: string;
 }
 
-const INTERVAL_OPTIONS = [3, 4, 5, 6];
 
 const captureName = (): string => {
   const now = new Date();
@@ -83,6 +82,8 @@ export function CamaraPage({
   const pausedRef = useRef(false);
   const stoppedRef = useRef(true);
   const lastUrlRef = useRef<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const stopCameraRef = useRef<() => void>(() => {});
 
   const [status, setStatus] = useState<CameraStatus>("idle");
   const [message, setMessage] = useState<string | null>(null);
@@ -91,10 +92,14 @@ export function CamaraPage({
   const [shot, setShot] = useState<CapturedShot | null>(null);
   const [latest, setLatest] = useState<LatestAnalysis | null>(null);
   const [cycleStatus, setCycleStatus] = useState<CycleStatus>("stopped");
-  const [intervalSeconds, setIntervalSeconds] = useState(3);
+
   const [lastCaptureAt, setLastCaptureAt] = useState<Date | null>(null);
   const [lastAnalysisAt, setLastAnalysisAt] = useState<Date | null>(null);
   const [autoError, setAutoError] = useState<string | null>(null);
+  const [capturedCount, setCapturedCount] = useState(0);
+  const [rejectedCount, setRejectedCount] = useState(0);
+  const [fps, setFps] = useState(0);
+  const fpsWindowRef = useRef<number[]>([]);
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -106,10 +111,14 @@ export function CamaraPage({
 
   const clearCycleTimer = useCallback(() => {
     if (cycleTimerRef.current !== null) {
-      window.clearInterval(cycleTimerRef.current);
+      window.clearTimeout(cycleTimerRef.current);
       cycleTimerRef.current = null;
     }
   }, []);
+
+  // Tiempo minimo entre capturas: 2 FPS = 500 ms. El bucle se auto-planifica
+  // segun el tiempo real de finalizacion de cada solicitud (sin acumular retraso).
+  const MIN_FRAME_INTERVAL_MS = 500;
 
   useEffect(
     () => () => {
@@ -119,6 +128,24 @@ export function CamaraPage({
     [clearCycleTimer, stopTracks],
   );
 
+  // Libera la camara al cambiar de pestaña o cerrar la ventana (movil incluido).
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden" && streamRef.current) {
+        stopCameraRef.current();
+      }
+    };
+    const handleBeforeUnload = () => {
+      stopCameraRef.current();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, []);
+
   useEffect(() => {
     return () => {
       if (lastUrlRef.current) {
@@ -127,21 +154,32 @@ export function CamaraPage({
     };
   }, []);
 
+  // Resolucion de trabajo del pipeline. El modelo solo necesita 224x224; 640x480
+  // es suficiente para el gate de calidad y reduce el payload ~10x frente a 1080p.
+  const WORK_WIDTH = 640;
+  const WORK_HEIGHT = 480;
+
   const captureFrame = useCallback(async (): Promise<CapturedShot | null> => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
       return null;
     }
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = WORK_WIDTH;
+    canvas.height = WORK_HEIGHT;
     const context = canvas.getContext("2d");
     if (!context) {
       return null;
     }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    // Cubre el canvas manteniendo la relacion de aspecto del video.
+    const scale = Math.max(WORK_WIDTH / video.videoWidth, WORK_HEIGHT / video.videoHeight);
+    const drawWidth = video.videoWidth * scale;
+    const drawHeight = video.videoHeight * scale;
+    const offsetX = (WORK_WIDTH - drawWidth) / 2;
+    const offsetY = (WORK_HEIGHT - drawHeight) / 2;
+    context.drawImage(video, offsetX, offsetY, drawWidth, drawHeight);
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.85),
+      canvas.toBlob(resolve, "image/jpeg", 0.75),
     );
     if (!blob) {
       return null;
@@ -161,7 +199,9 @@ export function CamaraPage({
       setCycleStatus("analyzing");
       setAutoError(null);
       try {
-        const result = await onRunCameraAnalysis(captured.file, captured.file.name);
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+        const result = await onRunCameraAnalysis(captured.file, captured.file.name, controller.signal);
         setLatest((current) => {
           if (current) {
             releaseUrl(current.url);
@@ -170,40 +210,82 @@ export function CamaraPage({
         });
         lastUrlRef.current = captured.url;
         setLastAnalysisAt(new Date());
+        setCapturedCount((value) => value + 1);
+        const now = Date.now();
+        fpsWindowRef.current = [...fpsWindowRef.current, now].slice(-6);
+        if (fpsWindowRef.current.length >= 2) {
+          const deltas: number[] = [];
+          for (let i = 1; i < fpsWindowRef.current.length; i += 1) {
+            deltas.push(fpsWindowRef.current[i] - fpsWindowRef.current[i - 1]);
+          }
+          const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+          setFps(avg > 0 ? 1000 / avg : 0);
+        }
+        // Detener la camara solo cuando existe un diagnostico valido (no por un
+        // HTTP 200 generico). Mientras el gate (F3/F4) no exista, el backend
+        // marca valid=true en cada clasificacion correcta.
+        if (result.valid) {
+          stopCameraRef.current();
+          setMessage(
+            `Diagnóstico válido: ${result.className} (${(result.confidence * 100).toFixed(2)} %). Cámara detenida.`,
+          );
+        }
       } catch (error) {
         setAutoError(
           error instanceof Error ? error.message : "No se pudo completar el análisis.",
         );
         releaseUrl(captured.url);
+        setRejectedCount((value) => value + 1);
       } finally {
         busyRef.current = false;
-        setCycleStatus(pausedRef.current ? "paused" : "waiting");
+        if (!stoppedRef.current) {
+          setCycleStatus(pausedRef.current ? "paused" : "waiting");
+        }
       }
     },
     [onRunCameraAnalysis, releaseUrl],
   );
+
+  const cycleTickRef = useRef<() => Promise<void>>(async () => {});
+
+  const scheduleNextTick = useCallback(() => {
+    clearCycleTimer();
+    cycleTimerRef.current = window.setTimeout(() => {
+      void cycleTickRef.current();
+    }, MIN_FRAME_INTERVAL_MS);
+  }, [clearCycleTimer]);
 
   const cycleTick = useCallback(async () => {
     if (stoppedRef.current) {
       return;
     }
     if (pausedRef.current || busyRef.current) {
+      scheduleNextTick();
       return;
     }
     const captured = await captureFrame();
     if (!captured) {
+      scheduleNextTick();
       return;
     }
     setLastCaptureAt(new Date());
     await analyzeCapture(captured);
-  }, [analyzeCapture, captureFrame]);
+    if (!stoppedRef.current && !pausedRef.current) {
+      scheduleNextTick();
+    }
+  }, [analyzeCapture, captureFrame, scheduleNextTick]);
+
+  // Mantener el ref sincronizado para que scheduleNextTick pueda invocarlo.
+  useEffect(() => {
+    cycleTickRef.current = cycleTick;
+  }, [cycleTick]);
 
   const startCycleTimer = useCallback(() => {
     clearCycleTimer();
-    cycleTimerRef.current = window.setInterval(() => {
+    cycleTimerRef.current = window.setTimeout(() => {
       void cycleTick();
-    }, intervalSeconds * 1000);
-  }, [clearCycleTimer, cycleTick, intervalSeconds]);
+    }, 0);
+  }, [clearCycleTimer, cycleTick]);
 
   const startCamera = useCallback(
     async (selectedDeviceId?: string) => {
@@ -222,8 +304,18 @@ export function CamaraPage({
         const constraints: MediaStreamConstraints = {
           audio: false,
           video: selectedDeviceId
-            ? { deviceId: { exact: selectedDeviceId } }
-            : { facingMode: "environment" },
+            ? {
+                deviceId: { exact: selectedDeviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 30, max: 30 },
+              }
+            : {
+                facingMode: { ideal: "environment" },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 30, max: 30 },
+              },
         };
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         stopTracks();
@@ -292,12 +384,18 @@ export function CamaraPage({
     stoppedRef.current = true;
     pausedRef.current = false;
     busyRef.current = false;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     clearCycleTimer();
     stopTracks();
     setStatus("idle");
     setCycleStatus("stopped");
     setMessage("Cámara detenida y pistas liberadas.");
   }, [clearCycleTimer, stopTracks]);
+  useEffect(() => {
+    stopCameraRef.current = stopCamera;
+  }, [stopCamera]);
+
 
   const switchCamera = useCallback(
     async (nextDeviceId: string) => {
@@ -307,15 +405,7 @@ export function CamaraPage({
     [startCamera],
   );
 
-  const changeInterval = useCallback(
-    (seconds: number) => {
-      setIntervalSeconds(seconds);
-      if (!stoppedRef.current && cycleTimerRef.current !== null) {
-        startCycleTimer();
-      }
-    },
-    [startCycleTimer],
-  );
+
 
   const captureManual = useCallback(async () => {
     const captured = await captureFrame();
@@ -442,19 +532,16 @@ export function CamaraPage({
 
             <div className="camera-meta-grid">
               <div className="camera-meta">
-                <span className="camera-meta-label">Intervalo de captura</span>
-                <select
-                  aria-label="Intervalo entre capturas automáticas"
-                  className="field-input field-input--compact"
-                  onChange={(event) => changeInterval(Number(event.target.value))}
-                  value={intervalSeconds}
-                >
-                  {INTERVAL_OPTIONS.map((seconds) => (
-                    <option key={seconds} value={seconds}>
-                      {seconds} segundos
-                    </option>
-                  ))}
-                </select>
+                <span className="camera-meta-label">FPS procesados</span>
+                <span className="camera-meta-value">{fps > 0 ? fps.toFixed(2) : "—"} fps</span>
+              </div>
+              <div className="camera-meta">
+                <span className="camera-meta-label">Capturas válidas</span>
+                <span className="camera-meta-value">{capturedCount}</span>
+              </div>
+              <div className="camera-meta">
+                <span className="camera-meta-label">Rechazadas</span>
+                <span className="camera-meta-value">{rejectedCount}</span>
               </div>
               <div className="camera-meta">
                 <span className="camera-meta-label">Última captura</span>
@@ -569,7 +656,7 @@ export function CamaraPage({
               </span>
               <h3>Sin análisis automático todavía</h3>
               <p>
-                Activa la cámara: cada {intervalSeconds} segundos se capturará una imagen y se
+Activa la cámara: se capturará una imagen cada 500 ms como máximo y se enviará al backend.
                 enviará al motor de clasificación.
               </p>
             </div>

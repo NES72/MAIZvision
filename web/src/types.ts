@@ -51,6 +51,8 @@ export interface ClassProbability {
 }
 
 export interface AnalysisResponse {
+  valid: boolean;
+  reason: string;
   classId: number;
   className: string;
   confidence: number;
@@ -96,6 +98,8 @@ export interface AnalysisRecord {
   createdAt: string;
   source: AnalysisSource;
   filename: string;
+  valid: boolean;
+  reason: string;
   mode: ModalityId;
   classId: number;
   className: string;

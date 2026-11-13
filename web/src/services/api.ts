@@ -8,6 +8,8 @@ export interface HealthCheckResult {
 }
 
 interface AnalysisPayload {
+  valid?: boolean;
+  reason?: string;
   class_id: number;
   class_name: string;
   confidence: number;
@@ -39,6 +41,8 @@ interface HealthPayload {
 }
 
 const mapAnalysis = (payload: AnalysisPayload): AnalysisResponse => ({
+  valid: payload.valid ?? true,
+  reason: payload.reason ?? "ok",
   classId: payload.class_id,
   className: payload.class_name,
   confidence: payload.confidence,

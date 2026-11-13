@@ -401,6 +401,11 @@ int main() {
                 }
 
                 std::vector<std::pair<std::string, std::string>> members;
+                // F1: el diagnostico se considera valido mientras no exista el gate
+                // de Worker1 (F3). En F3/F4 el backend derivara este campo del
+                // resultado del gate en lugar de asumir siempre "true".
+                members.emplace_back("valid", "true");
+                members.emplace_back("reason", jsonString("ok"));
                 members.emplace_back("class_id", jsonInteger(outcome.classId));
                 members.emplace_back("class_name", jsonString(outcome.className));
                 members.emplace_back("confidence", jsonNumber(outcome.confidence));
