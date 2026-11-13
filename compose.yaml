@@ -30,6 +30,20 @@ services:
     mem_limit: 1g
     memswap_limit: 1g
     pids_limit: 256
+    environment:
+      # El contenedor master aloja el backend HTTP y coordina el pipeline.
+      MAIZVISION_START_BACKEND: "1"
+      MAIZVISION_REPO: /workspace/maizvision
+      MAIZVISION_STAGE: /cluster/fase27
+      MAIZVISION_MODEL: /cluster/fase27/model.onnx
+      MAIZVISION_BIN_DIR: /cluster/fase27/bin
+      MAIZVISION_UPLOAD_DIR: /cluster/fase27/uploads
+      MAIZVISION_MPI_HOSTFILE: /opt/maizvision/etc/mpi_hostfile
+      MAIZVISION_MPI_RANKS: "3"
+      MAIZVISION_TIMEOUT_SECONDS: "120"
+      MAIZVISION_BACKEND_PORT: "8000"
+      MAIZVISION_BACKEND_HOST: "0.0.0.0"
+      MAIZVISION_CORS_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
     ports:
       - "8000:8000"
     volumes:
@@ -40,6 +54,14 @@ services:
         source: .
         target: /workspace/maizvision
         read_only: true
+    # El master no esta operativo hasta que el backend HTTP responde de verdad,
+    # no solo hasta que sshd este escuchando.
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22 && curl -fsS http://127.0.0.1:8000/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 300s
 
   worker1:
     <<: *node-common

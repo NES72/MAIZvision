@@ -1,6 +1,36 @@
 # Arquitectura — MaízVision
 
-Documento de arquitectura prevista. **No describe código implementado**, sino la organización que se construirá por etapas.
+Documento de arquitectura. Las secciones 1 a 9 describen el **diseño previsto**; la sección 0
+describe **lo que existe hoy en el repositorio** y las diferencias entre ambos.
+
+---
+
+## 0. Estado real de la implementación (verificado en F0)
+
+El sistema que existe en el repositorio **no es un detector YOLO con cajas**: es un
+**clasificador de enfermedades** MobileNetV3-Small de cinco clases.
+
+| Elemento | Estado real | Ubicación |
+|----------|-------------|-----------|
+| Modelo | MobileNetV3-Small, 5 clases, entrada 224×224, opset 17 | `results/inference/fase14_onnx_20261110_103324/model.onnx` |
+| Preprocesado | resize 256 (PIL-compatible) → center-crop 224 → normalización ImageNet → CHW | `src/vision/image_preprocessor.cpp` |
+| Inferencia | ONNX Runtime con softmax calculado en C++ | `src/inference/onnx_classifier.cpp` |
+| Backend HTTP | servidor POSIX propio, rutas `GET /health` y `POST /analyze` | `src/backend/` |
+| Cámara | `getUserMedia` en el navegador; el backend no abre dispositivos de video | `web/src/pages/CamaraPage.tsx` |
+| Interfaz | React 19 + Vite, 8 páginas, historial en IndexedDB | `web/` |
+| Paralelismo | 4 modalidades sobre datos sintéticos (Nearest Centroid): secuencial, OpenMP, MPI, híbrido | `src/{sequential,openmp,mpi,hybrid}/` |
+| Inferencia distribuida | ejecutables `maizvision_inference_{sequential,openmp,mpi,hybrid}` | `src/inference/` |
+| Clúster | 3 contenedores + `ssh-init`, comunicación por SSH + OpenMPI + volumen `/cluster` | `compose.yaml` |
+
+Directorios **placeholder sin implementación**: `src/application/`, `src/communication/`,
+`src/monitoring/`, `src/parallel/`. El protocolo de mensajes entre etapas descrito en 2.6
+**aún no existe**; la tubería MPI de tres etapas es el objetivo de la fase F4.
+
+El historial **no usa SQLite**: la interfaz lo guarda en IndexedDB (`web/src/services/history.ts`)
+y los resultados experimentales se guardan como CSV/Markdown en `results/`.
+
+La configuración **no se lee de `.env`**: el backend usa variables `MAIZVISION_*` inyectadas
+por Docker Compose (ver `compose.yaml`); `.env.example` está desactualizado.
 
 ---
 
@@ -12,71 +42,78 @@ El sistema se divide en dos mundos que se comunican a través de un artefacto po
 ┌──────────────────────────────┐        ┌──────────────────────────────┐
 │  Python (offline)            │        │  C++ (tiempo real)           │
 │                              │        │                              │
-│  Dataset → Entrenamiento     │        │  Cámara → Preproceso         │
-│  YOLO11 → Evaluación         │──────▶ │  → Inferencia ONNX Runtime   │
-│  → Exportación ONNX          │  .onnx │  → Clase + Confianza         │
-└──────────────────────────────┘        │  → Visualización / registro  │
+│  Dataset → Entrenamiento     │        │  Navegador → captura frame    │
+│  MobileNetV3-Small → Eval.  │──────▶ │  → Preproceso 256/224        │
+│  → Exportación ONNX          │  .onnx │  → Inferencia ONNX Runtime    │
+└──────────────────────────────┘        │  → softmax + clase           │
+                                        │  → Visualización / registro  │
                                         └──────────────────────────────┘
-                                                       │
-                                       ┌───────────────┴───────────────┐
-                                       │  Estrategia de cómputo        │
-                                       │  secuencial | OpenMP | MPI    │
-                                       │  | híbrido MPI+OpenMP         │
-                                       └───────────────────────────────┘
+                                                        │
+                                        ┌───────────────┴───────────────┐
+                                        │  Estrategia de cómputo        │
+                                        │  secuencial | OpenMP | MPI    │
+                                        │  | híbrido MPI+OpenMP         │
+                                        └───────────────────────────────┘
 ```
+
 
 ## 2. Capas del sistema en C++
 
 ### 2.1 `src/application`
-Punto de entrada y orquestación: lectura de configuración (`PROCESSING_MODE`, rutas, umbrales), construcción del pipeline y bucle principal.
+*Placeholder, sin implementación.* Punto de entrada y orquestación previstos: lectura de
+configuración, construcción del pipeline y bucle principal.
 
 ### 2.2 `src/vision`
-Captura de cámara (OpenCV `VideoCapture`), preprocesamiento (resize, normalización, conversión de color) y utilidades de imagen.
-
-Responsabilidades:
-- Abrir/cerrar el dispositivo de video.
-- Entregar frames en formato listo para inferencia.
-- Sin lógica de clasificación.
+Implementado: `image_preprocessor.cpp` (decode, BGR→RGB, resize 256, center-crop 224,
+normalización ImageNet, layout CHW). **No** abre dispositivos de video: la captura ocurre en el
+navegador y la imagen llega al contenedor por HTTP.
 
 ### 2.3 `src/inference`
-Envoltorio de ONNX Runtime: carga de sesión, definición de entradas/salidas, postproceso de las salidas YOLO (decodificación, NMS, agregación a nivel de imagen).
+Implementado: `onnx_classifier.cpp` (env + sesión ONNX Runtime persistentes, `intra_op`/`inter_op`
+configurables, softmax en C++, argmax) y `distributed_common.cpp` / `distributed_runner.cpp`
+(reparto de tareas por MPI y metricas).
 
-Responsabilidades:
-- Aislar ONNX Runtime del resto del sistema.
-- Exponer una estructura simple: `{clase, confianza, scores_por_clase}`.
-- Permitir ocultar las cajas de detección en la interfaz.
+El modelo es un **clasificador de 5 clases**: la salida son cinco logits y **no hay decodificación
+de cajas, NMS ni postproceso de detección**. La estructura expuesta es
+`{class_id, class_name, confidence, probabilities[5]}`.
 
 ### 2.4 `src/sequential`
-Pipeline de referencia sin paralelismo. Es la línea base para medir *speedup*.
+Implementado: pipeline de referencia sobre datos sintéticos (Nearest Centroid). Es la línea base
+para medir *speedup*.
 
 ### 2.5 `src/parallel`
-- `openmp/`: paralelismo de datos con hilos (frames o regiones).
-- `mpi/`: reparto de trabajo entre procesos Master/Worker; el Master recibe frames, distribuye y consolida resultados.
+- `openmp/`: paralelismo de datos con hilos (muestras o imágenes).
+- `mpi/`: reparto de trabajo entre procesos Master/Worker.
 - `hybrid/`: MPI entre nodos + OpenMP dentro de cada nodo.
 
 ### 2.6 `src/communication`
-Protocolos y serialización de mensajes entre Master y Workers (etiquetas de mensaje, envío de frames, recepción de resultados, cierre ordenado).
+*Placeholder, sin implementación.* Protocolos y serialización de mensajes entre Master y Workers
+(etiquetas de mensaje, envío de frames, recepción de resultados, cierre ordenado) se implementarán
+en la fase F4.
 
 ### 2.7 `src/monitoring`
-Medición de tiempos por etapa, cálculo de FPS, latencia, *speedup*, eficiencia y escritura de resultados.
+*Placeholder, sin implementación.* Medición de tiempos por etapa, cálculo de FPS, latencia,
+*speedup*, eficiencia y escritura de resultados. Hoy las métricas se imprimen por stdout en los
+ejecutables de inferencia y se recogen en `results/`.
 
 ## 3. Flujo de datos (tiempo real)
 
 ```
-[1] Captura            VideoCapture → frame BGR
-        │
-[2] Preproceso         resize 640x640, normalización, layout
-        │
-[3] Inferencia         ONNX Runtime → salidas crudas YOLO
-        │
-[4] Postproceso        decodificación + NMS + agregación
-        │
-[5] Resultado          clase, confianza, estado, tiempos
-        │
-[6] Presentación       overlay en frame + métricas (FPS, ms)
-        │
-[7] Registro           historial y resultados experimentales
+[1] Captura            Navegador: canvas 640×480 → JPEG q0.75 → POST /analyze
+         │
+[2] Preproceso         resize 256 → center-crop 224 → norm ImageNet → CHW
+         │
+[3] Inferencia         ONNX Runtime → 5 logits
+         │
+[4] Postproceso        softmax numérico + argmax (en C++, no en el modelo)
+         │
+[5] Resultado          clase, confianza, 5 probabilidades, tiempos
+         │
+[6] Presentación       barra de probabilidades + métricas (FPS, ms) en React
+         │
+[7] Registro           historial en IndexedDB y resultados en results/
 ```
+
 
 ## 4. Modos de cómputo y comparación
 
@@ -114,26 +151,38 @@ Consideraciones:
 
 ## 6. Persistencia
 
-El historial de detecciones y los resultados de benchmarks se almacenan en SQLite. El esquema está descrito en [`database.md`](database.md).
+El historial de la interfaz se guarda en **IndexedDB** (`web/src/services/history.ts`, base
+`maizvision-history`, almacén `analyses`). Los resultados experimentales y de benchmark se guardan
+como CSV/Markdown en `results/`. **No hay base de datos SQLite**: el esquema descrito en
+[`database.md`](database.md) es un plan no implementado.
 
 ## 7. Configuración
 
-Toda ruta y parámetro ajustable proviene de `.env` (ver `.env.example`), centralizado en `python/config` y consumido por `src/application`.
+El backend C++ se configura con variables de entorno `MAIZVISION_*`, inyectadas por Docker Compose
+(ver el bloque `environment:` de `compose.yaml`):
 
-Parámetros clave:
+| Variable | Por defecto | Significado |
+|----------|-------------|-------------|
+| `MAIZVISION_MODEL` | `/cluster/fase27/model.onnx` | Modelo ONNX de enfermedades |
+| `MAIZVISION_BIN_DIR` | `/cluster/fase27/bin` | Ejecutables de inferencia |
+| `MAIZVISION_UPLOAD_DIR` | `/cluster/fase27/uploads` | Temporal de imágenes subidas |
+| `MAIZVISION_MPI_HOSTFILE` | `/opt/maizvision/etc/mpi_hostfile` | Hostfile de OpenMPI |
+| `MAIZVISION_MPI_RANKS` | `3` | Ranks para los modos MPI e híbrido |
+| `MAIZVISION_TIMEOUT_SECONDS` | `120` | Tiempo máximo de inferencia |
+| `MAIZVISION_BACKEND_PORT` / `_HOST` | `8000` / `0.0.0.0` | Escucha del backend HTTP |
+| `MAIZVISION_CORS_ORIGINS` | `localhost:5173,localhost:4173` | Orígenes permitidos |
 
-- `DATASET_DIR`, `DATASET_YAML`
-- `MODEL_PATH`
-- `CAMERA_INDEX`, `FRAME_WIDTH`, `FRAME_HEIGHT`
-- `CONFIDENCE_THRESHOLD`, `IOU_THRESHOLD`
-- `PROCESSING_MODE`, `OPENMP_THREADS`, `MPI_WORKERS`
+`.env.example` está **desactualizado**: describe variables de un detector YOLO que no existen en el
+código actual. El endpoint que usa la interfaz (`http://localhost:8000/api`) se ajusta en la
+página de Configuración y se guarda en `localStorage`.
 
 ## 8. Restricciones de diseño
 
 - Equipo objetivo: i5 de 4 núcleos y 8 GB de RAM.
-- Modelo pequeño (YOLO11n) y entrada 640×640.
+- Modelo pequeño (MobileNetV3-Small, 224×224) para poder inferir en CPU.
 - Evitar copias innecesarias de frames entre etapas.
-- OpenMP, MPI y ONNX Runtime deben poder deshabilitarse en compilación para aislar fallos.
+- OpenMP, MPI y ONNX Runtime deben poder deshabilitarse en compilación para aislar fallos
+  (`MAIZVISION_USE_OPENCV`, `MAIZVISION_USE_ONNXRUNTIME`, `MAIZVISION_USE_OPENMP`, `MAIZVISION_USE_MPI`).
 
 ## 9. Decisiones pendientes
 

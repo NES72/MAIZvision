@@ -24,17 +24,22 @@ Clúster local de tres nodos para ejecutar y comparar cargas OpenMP y OpenMPI en
               └─────────────────────────────────────────────────┘
 ```
 
-No se publican puertos al host. El acceso se hace con `docker compose exec`.
+El puerto **8000 del backend HTTP** sí se publica en el host (`8000:8000` en `compose.yaml`):
+la interfaz web del navegador lo consume en `http://localhost:8000/api`. El puerto **22 (SSH) no se
+publica**: el acceso a los nodos se hace con `docker compose exec`.
 
 ## 2. Archivos
 
 | Archivo | Función |
 |---------|---------|
-| `compose.yaml` | Servicios, red, volúmenes, límites y healthchecks. |
-| `infrastructure/docker/Dockerfile` | Imagen Ubuntu 24.04 con GCC/G++, CMake 3.28.3, OpenMP, OpenMPI y SSH. |
+| `compose.yaml` | Servicios, red, volúmenes, límites, variables de entorno y healthchecks. |
+| `infrastructure/docker/Dockerfile` | Imagen Ubuntu 24.04 con GCC/G++ 13.3, CMake 3.28.3, OpenMP, OpenMPI 4.1.6, OpenCV 4.6.0, ONNX Runtime 1.31.1 y SSH. |
 | `infrastructure/docker/sshd_config` | SSH sin contraseña, solo `mpiuser`, solo clave pública. |
 | `infrastructure/docker/ssh-init.sh` | Genera la clave ed25519 compartida y `known_hosts`. |
-| `infrastructure/docker/node-entrypoint.sh` | Arranca `sshd`, genera la host key del nodo e instala el material SSH. |
+| `infrastructure/docker/node-entrypoint.sh` | Arranca `sshd`, genera la host key del nodo, instala el material SSH y, en el nodo `master`, lanza el backend HTTP. |
+| `scripts/backend/run_backend.sh` | Arranque reproducible del backend: espera el material SSH, compila si el código cambió, prepara el volumen `/cluster` y ejecuta el backend. |
+| `scripts/backend/stage_backend.sh` | Copia el modelo ONNX y los ejecutables al volumen compartido `/cluster/fase27`. |
+| `scripts/backend/start_backend.sh` | Control manual del backend (`start`, `stop`, `status`, `restart`) para depuración. |
 | `infrastructure/docker/mpi_hostfile` | Tres slots, uno por nodo. |
 | `tests/cluster/hello_cpp.cpp` | Comprueba que G++ compila y ejecuta. |
 | `tests/cluster/hello_openmp.c` | Comprueba que GCC/OpenMP compila y ejecuta. |
@@ -206,6 +211,8 @@ Si la memoria disponible es insuficiente, detenerse y reducir la carga; no cambi
 | MPI no arranca | SSH o binario no compartido | Ejecutar la verificación como `mpiuser`; comprobar `/cluster/hello_mpi` |
 | `mpirun` como root | OpenMPI bloquea root por defecto | Ejecutar con `-u mpiuser` |
 | Memoria insuficiente | Límites o host saturado | `docker stats`; detenerse y ajustar con autorización |
+| El backend no responde | La primera compilación en el arranque tardó más que el `start_period` | `docker compose logs master`; ver `/cluster/fase27/backend.log` |
+| `mpirun` falla al clasificar | El backend no encuentra `mpirun` o el hostfile | `GET /health` y revisar el bloque `mpi` de la respuesta |
 
 ## 10. Limitaciones actuales
 
@@ -214,4 +221,8 @@ Si la memoria disponible es insuficiente, detenerse y reducir la carga; no cambi
 - Los binarios de prueba se compilan en `/cluster`, un volumen compartido.
 - El repositorio se monta en solo lectura solo en `master`; los workers no reciben el código fuente.
 - La compilación C++ debe hacerse en `/tmp/maizvision-build` porque el repositorio montado es de solo lectura.
+- El backend HTTP vive **dentro** del contenedor `master`; por eso el healthcheck de `master` comprueba
+  a la vez que SSH escucha y que `http://127.0.0.1:8000/health` responde.
+- La comunicación entre contenedores sigue siendo **SSH + OpenMPI + volumen compartido**:
+  todavía no existe un protocolo de aplicación propio entre etapas (`src/communication/` está vacío).
 - Las pruebas de H2-1 no incluyen el algoritmo de MaízVision; el baseline secuencial está en H2-2 y la paralelización continúa en H2-3/H2-4.

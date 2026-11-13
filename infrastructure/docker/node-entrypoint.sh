@@ -2,6 +2,13 @@
 set -euo pipefail
 
 HOST_KEY_DIR="${HOST_KEY_DIR:-/etc/ssh/host_keys}"
+REPO="${MAIZVISION_REPO:-/workspace/maizvision}"
+STAGE="${MAIZVISION_STAGE:-/cluster/fase27}"
+BACKEND_LOG="${MAIZVISION_BACKEND_LOG:-$STAGE/backend.log}"
+
+BACKEND_PID=""
+SHUTDOWN=0
+
 mkdir -p /run/sshd "$HOST_KEY_DIR" /cluster
 chmod 700 "$HOST_KEY_DIR"
 install -d -m 775 -o mpiuser -g mpiuser /cluster
@@ -23,8 +30,11 @@ SSHD_PID=$!
 echo "[node] sshd started on $(hostname) (pid $SSHD_PID)"
 
 cleanup() {
+    SHUTDOWN=1
     kill "$SSHD_PID" 2>/dev/null || true
-    wait "$SSHD_PID" 2>/dev/null || true
+    if [[ -n "$BACKEND_PID" ]]; then
+        kill "$BACKEND_PID" 2>/dev/null || true
+    fi
 }
 trap cleanup TERM INT
 
@@ -60,4 +70,38 @@ chown mpiuser:mpiuser /home/mpiuser/.ssh/config
 chmod 600 /home/mpiuser/.ssh/config
 
 echo "[node] SSH material installed for mpiuser"
-wait "$SSHD_PID"
+
+# --- Backend HTTP (solo en el nodo master, con MAIZVISION_START_BACKEND=1) -----
+if [[ "${MAIZVISION_START_BACKEND:-0}" == "1" ]]; then
+    RUN_BACKEND="$REPO/scripts/backend/run_backend.sh"
+    if [[ ! -f "$RUN_BACKEND" ]]; then
+        echo "[node] ERROR: no se encuentra $RUN_BACKEND" >&2
+        exit 1
+    fi
+    mkdir -p "$(dirname "$BACKEND_LOG")"
+    echo "[node] starting MaizVision backend (log: $BACKEND_LOG)"
+    setsid bash "$RUN_BACKEND" >> "$BACKEND_LOG" 2>&1 < /dev/null &
+    BACKEND_PID=$!
+    echo "[node] backend launcher pid=$BACKEND_PID"
+fi
+
+# El contenedor permanece vivo mientras vivan sshd y el backend.
+# Si el backend cae, el contenedor termina y Docker lo reinicia (restart: unless-stopped).
+while true; do
+    if ! kill -0 "$SSHD_PID" 2>/dev/null; then
+        echo "[node] sshd exited" >&2
+        SHUTDOWN=1
+        break
+    fi
+    if [[ -n "$BACKEND_PID" ]] && ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+        echo "[node] backend exited unexpectedly" >&2
+        break
+    fi
+    if [[ "$SHUTDOWN" -eq 1 ]]; then
+        break
+    fi
+    sleep 5
+done
+
+wait "$SSHD_PID" 2>/dev/null || true
+exit 0

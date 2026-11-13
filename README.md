@@ -75,19 +75,31 @@ vision_artificial_proyect/
 ├── .gitignore
 ├── .dockerignore
 ├── .gitattributes
-├── compose.yaml           Clúster Docker de tres nodos
+├── compose.yaml           Clúster Docker de tres nodos + backend HTTP en master
 ├── CMakeLists.txt
 ├── requirements.txt
+├── requirements-torch.txt
 ├── .env.example
 │
 ├── docs/                  Documentación y arquitectura
 ├── dataset/               Imágenes y etiquetas (no versionado)
 ├── models/                Modelos ONNX entrenados (no versionado)
 ├── python/                Preparación, entrenamiento y exportación
+│   ├── maizevision/       Modelo y transformaciones compartidas
+│   ├── training/          Entrenamiento MobileNetV3-Small y YOLO11n
+│   ├── export/            Exportación a ONNX con verificación de equivalencia
+│   └── inference/         Inferencia en Python (PyTorch)
 ├── src/                   Código principal en C++
+│   ├── core/              Dataset sintético, clasificador de centroides, métricas
+│   ├── sequential/ openmp/ mpi/ hybrid/   Modalidades paralelas (Hito 2)
+│   ├── vision/            Preprocesado de imagen (OpenCV)
+│   ├── inference/         ONNX Runtime y ejecución distribuida por MPI
+│   ├── backend/           Servidor HTTP para la interfaz web
+│   └── benchmark/         Banco de pruebas de rendimiento
+├── web/                   Interfaz React + TypeScript + Vite
 ├── tests/                 Pruebas unitarias, integración y clúster
 ├── infrastructure/        Docker y configuración del clúster
-├── scripts/               Scripts de dataset, clúster y ejecución
+├── scripts/               Scripts de dataset, clúster, inferencia, backend y ejecución
 ├── benchmarks/            Definiciones y utilidades de medición
 └── results/               Resultados experimentales
 ```
@@ -101,15 +113,17 @@ La descripción detallada de cada módulo está en [`docs/architecture.md`](docs
 | 1 | Crear estructura y documentación | Completada |
 | 2 | Preparar entorno Python y C++ | Completada |
 | 3 | Verificar y preparar el dataset | Completada |
-| 4 | Entrenar YOLO11n y evaluar resultados | Pendiente |
-| 5 | Exportar a ONNX y probar inferencia | Pendiente |
-| 6 | Implementar cámara en tiempo real | Pendiente |
-| 7 | Implementar OpenMP | Pendiente |
-| 8 | Implementar MPI | Pendiente |
-| 9 | Integrar procesamiento híbrido | Pendiente |
-| 10 | Realizar benchmarks y elaborar informe | Pendiente |
+| 4 | Entrenar YOLO11n y evaluar resultados | **Descartada** (mAP50 = 0,049 tras 1 época; el modelo en producción es MobileNetV3-Small) |
+| 5 | Exportar a ONNX y probar inferencia | Completada (MobileNetV3-Small, opset 17, accuracy 0,9806) |
+| 6 | Implementar cámara en tiempo real | Completada (`web/src/pages/CamaraPage.tsx`, captura automática) |
+| 7 | Implementar OpenMP | Completada |
+| 8 | Implementar MPI | Completada |
+| 9 | Integrar procesamiento híbrido | Completada |
+| 10 | Realizar benchmarks y elaborar informe | Completada |
 
 > Hito 2 completado: clúster Docker (H2-1), baseline secuencial (H2-2), OpenMP (H2-3), MPI (H2-4) y versión híbrida MPI + OpenMP (H2-5), con benchmarks globales y documentación de cierre.
+>
+> Producto en marcha: backend HTTP con inferencia ONNX real, interfaz web con cámara, historial y comparación de modalidades, y las cuatro modalidades distribuidas operativas sobre los tres contenedores.
 
 El detalle, entregables y criterios de aceptación están en [`docs/development-plan.md`](docs/development-plan.md).
 
@@ -228,3 +242,61 @@ La validación obtuvo **CTest 9/9**, ejecución real en `master`, `worker1` y `w
 ## 15. Benchmark global y demo
 
 El benchmark global compara secuencial, OpenMP, MPI e híbrido con 4.000, 20.000, 100.000 y 250.000 muestras de prueba. Los resultados reproducibles están en [`results/benchmark_global.csv`](results/benchmark_global.csv) y [`results/benchmark_global.md`](results/benchmark_global.md). El detalle está en [`docs/hito2/benchmark-global.md`](docs/hito2/benchmark-global.md) y el guion de demostración de 10 minutos en [`docs/hito2/demo.md`](docs/hito2/demo.md).
+
+## 16. Producto en marcha: backend HTTP + interfaz web
+
+Los conteos de CTest citados en las secciones 11-14 (`5/5`, `7/7`, `8/8`, `9/9`) son los de cada
+hito del Hito 2 en su momento. **El estado actual es `CTest 15/15`**, que incluye las pruebas de
+preprocesado, de softmax ONNX y cuatro pruebas de inferencia (`sequential`, `openmp`, `mpi`,
+`hybrid`).
+
+### 16.1 Requisitos
+
+- Docker Desktop en ejecución.
+- El modelo ONNX exportado en `results/inference/fase14_onnx_20261110_103324/model.onnx`
+  (no se versiona: `.gitignore` excluye `*.onnx`).
+- Node.js 18+ para la interfaz web.
+
+### 16.2 Levantar el sistema completo
+
+```powershell
+# Clúster + backend HTTP (el backend arranca solo dentro del contenedor master)
+docker compose up -d --build
+
+# Estado
+docker compose ps
+Invoke-WebRequest -Uri http://localhost:8000/health -UseBasicParsing | Select-Object -ExpandProperty Content
+```
+
+El contenedor `master` aloja el backend HTTP. En el primer arranque compila el proyecto, copia el
+modelo y los ejecutables al volumen compartido `/cluster/fase27` y sirve en `http://localhost:8000`.
+En los arranques siguientes solo recompila si el código cambió.
+
+### 16.3 Analizar una imagen por HTTP
+
+```powershell
+curl.exe -s -X POST -F "image=@ruta\a\la\imagen.jpg" -F "mode=sequential" http://localhost:8000/analyze
+```
+
+`mode` admite `sequential`, `openmp`, `mpi` y `hybrid`. La respuesta incluye `class_id`,
+`class_name`, `confidence`, las cinco `probabilities`, `work_ms`, `wall_ms`, `model_load_ms` y `ranks`.
+
+### 16.4 Interfaz web
+
+```powershell
+cd web
+npm install
+npm run dev      # http://localhost:5173
+```
+
+La cámara se activa desde la pestaña **Cámara**. El backend espera el origen `http://localhost:5173`
+(está en `MAIZVISION_CORS_ORIGINS`); si se abre desde otra IP hay que añadir ese origen a la variable
+de entorno del servicio `master` en `compose.yaml`.
+
+### 16.5 Verificación del clúster
+
+```powershell
+.\scripts\cluster\verify.ps1     # DNS, ping, SSH 3x3, GCC/G++, OpenMP y MPI con 3 ranks
+```
+
+El script funciona desde cualquier directorio: se reposiciona en la raíz del repositorio.

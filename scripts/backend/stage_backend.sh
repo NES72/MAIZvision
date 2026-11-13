@@ -24,10 +24,14 @@ done
 mkdir -p "$STAGE/bin" "$STAGE/uploads"
 
 # El ejecutable del backend no se puede sobrescribir mientras esta en ejecucion.
-pkill -f "[m]aizvision_backend" 2> /dev/null && sleep 1
+# pkill devuelve 1 cuando no encuentra el proceso: no debe abortar el script.
+pkill -f "[m]aizvision_backend" 2> /dev/null || true
+sleep 1
 
 if [[ ! -f "$STAGE/model.onnx" ]]; then
-    MODEL_SOURCE="${MAIZVISION_MODEL_SOURCE:-/cluster/fase25/model.onnx}"
+    # Origen por defecto: el modelo exportado dentro del repositorio.
+    # MAIZVISION_MODEL_SOURCE permite apuntar a otra copia (por ejemplo /cluster/fase25/model.onnx).
+    MODEL_SOURCE="${MAIZVISION_MODEL_SOURCE:-$REPO/results/inference/fase14_onnx_20261110_103324/model.onnx}"
     if [[ ! -f "$MODEL_SOURCE" ]]; then
         echo "No se encontro el modelo ONNX en $MODEL_SOURCE" >&2
         exit 1
