@@ -1,5 +1,10 @@
 $ErrorActionPreference = "Stop"
 
+# Situa la consola en la raiz del repositorio: docker compose necesita el
+# compose.yaml correcto independientemente de desde donde se invoque el script.
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+Set-Location $RepoRoot
+
 docker compose exec -T master bash -c '
   set -euo pipefail
   cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release

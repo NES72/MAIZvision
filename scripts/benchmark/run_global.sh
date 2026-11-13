@@ -4,7 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 mkdir -p results
-rm -f results/benchmark_global.csv results/benchmark_global.md
+
+# Los resultados versionados no se borran: se archivan para no perder
+# las referencias historicas ni invalidar los commits que los contienen.
+if [[ -f results/benchmark_global.csv || -f results/benchmark_global.md ]]; then
+    ARCHIVE="results/benchmark_global.previous"
+    cp -f results/benchmark_global.csv "$ARCHIVE.csv" 2>/dev/null || true
+    cp -f results/benchmark_global.md "$ARCHIVE.md" 2>/dev/null || true
+    echo "resultados anteriores archivados en $ARCHIVE.csv y $ARCHIVE.md"
+fi
 
 docker compose exec -T master bash -c 'rm -rf /tmp/maizvision-build /tmp/maizvision_mpi /tmp/maizvision_hybrid'
 

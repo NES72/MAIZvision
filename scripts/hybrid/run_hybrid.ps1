@@ -1,5 +1,10 @@
 $ErrorActionPreference = "Stop"
 
+# Situa la consola en la raiz del repositorio: docker compose necesita el
+# compose.yaml correcto independientemente de desde donde se invoque el script.
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+Set-Location $RepoRoot
+
 docker compose exec -T master bash -c 'rm -rf /tmp/maizvision-build /tmp/maizvision_mpi /tmp/maizvision_hybrid'
 
 docker compose exec -T -u mpiuser master bash -c '
