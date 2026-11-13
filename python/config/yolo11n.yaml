@@ -1,0 +1,14 @@
+model: models/yolo11n.pt
+data: dataset/processed/data.yaml
+epochs: 5
+imgsz: 640
+batch: 1
+workers: 0
+device: cpu
+patience: 3
+seed: 42
+name: yolo11n_cpu_test
+project: results
+save: true
+plots: true
+verbose: true
