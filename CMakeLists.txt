@@ -265,3 +265,11 @@ target_include_directories(maizvision_backend PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 target_compile_features(maizvision_backend PRIVATE cxx_std_17)
 find_package(Threads REQUIRED)
 target_link_libraries(maizvision_backend PRIVATE Threads::Threads)
+# F2: el backend ahora mantiene una sesion ONNX persistente, por lo que
+# necesita OpenCV (preprocesado) y ONNX Runtime (inferencia).
+if(TARGET maizvision_vision)
+    target_link_libraries(maizvision_backend PRIVATE maizvision_vision)
+endif()
+if(TARGET maizvision_inference)
+    target_link_libraries(maizvision_backend PRIVATE maizvision_inference)
+endif()

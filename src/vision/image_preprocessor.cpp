@@ -223,6 +223,16 @@ ImageTensor preprocessRgb(const cv::Mat& rgb, const PreprocessConfig& config) {
     return tensor;
 }
 
+ImageTensor preprocessImageBytes(const std::string& bytes, const PreprocessConfig& config) {
+    std::vector<uchar> buffer(bytes.begin(), bytes.end());
+    const cv::Mat bgr = cv::imdecode(buffer, cv::IMREAD_COLOR | cv::IMREAD_IGNORE_ORIENTATION);
+    if (bgr.empty()) {
+        throw std::invalid_argument("No se pudo decodificar la imagen");
+    }
+    cv::Mat rgb;
+    cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
+    return preprocessRgb(rgb, config);
+}
 ImageTensor preprocessImageFile(const std::string& path, const PreprocessConfig& config) {
     return preprocessRgb(loadImageRgb(path), config);
 }

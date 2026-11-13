@@ -35,4 +35,6 @@ ImageTensor preprocessRgb(const cv::Mat& rgb, const PreprocessConfig& config = {
 
 ImageTensor preprocessImageFile(const std::string& path, const PreprocessConfig& config = {});
 
+ImageTensor preprocessImageBytes(const std::string& bytes, const PreprocessConfig& config = {});
+
 }  // namespace maizvision

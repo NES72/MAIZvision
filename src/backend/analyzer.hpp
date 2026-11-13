@@ -1,9 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "inference/onnx_classifier.hpp"
+#include "vision/image_preprocessor.hpp"
 
 namespace maizvision::backend {
 
@@ -43,6 +47,17 @@ struct AnalysisOutcome {
     std::vector<std::string> command;
 };
 
+// Clasificador persistente: mantiene la sesion ONNX Runtime viva entre
+// peticiones para evitar la recarga del modelo en cada fotograma (F2).
+struct PersistentClassifier {
+    std::unique_ptr<maizvision::OnnxClassifier> classifier;
+    maizvision::PreprocessConfig preprocessConfig{};
+    double modelLoadMs = 0.0;
+};
+
+std::unique_ptr<PersistentClassifier> createPersistentClassifier(const AnalyzerConfig& config,
+                                                                  std::string* error);
+
 bool isSupportedMode(const std::string& mode);
 
 std::string detectImageFormat(const std::string& bytes);
@@ -53,5 +68,12 @@ ProcessOutcome runProcess(const std::vector<std::string>& command,
 
 AnalysisOutcome analyzeImage(const AnalyzerConfig& config, const std::string& imageBytes,
                               const std::string& mode);
+
+// Clasificacion en proceso (sin fork ni recarga del modelo). Solo valida para
+// los modos sequential y openmp; mpi/hybrid siguen usando analyzeImage (fork).
+AnalysisOutcome analyzeImagePersistent(PersistentClassifier& classifier,
+                                       const AnalyzerConfig& config,
+                                       const std::string& imageBytes,
+                                       const std::string& mode);
 
 }  // namespace maizvision::backend

@@ -1,5 +1,8 @@
 #include "backend/analyzer.hpp"
 
+#include "inference/model_metadata.hpp"
+
+#include <chrono>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -520,6 +523,71 @@ AnalysisOutcome analyzeImage(const AnalyzerConfig& config, const std::string& im
     }
 
     outcome.ok = true;
+    return outcome;
+}
+
+std::unique_ptr<PersistentClassifier> createPersistentClassifier(const AnalyzerConfig& config,
+                                                                  std::string* error) {
+    auto classifier = std::make_unique<PersistentClassifier>();
+    const auto start = std::chrono::steady_clock::now();
+    try {
+        classifier->classifier = std::make_unique<maizvision::OnnxClassifier>(config.modelPath, 1);
+    } catch (const std::exception& exception) {
+        if (error != nullptr) {
+            *error = exception.what();
+        }
+        return nullptr;
+    }
+    const auto end = std::chrono::steady_clock::now();
+    classifier->modelLoadMs =
+        std::chrono::duration<double, std::milli>(end - start).count();
+    return classifier;
+}
+
+AnalysisOutcome analyzeImagePersistent(PersistentClassifier& classifier,
+                                       const AnalyzerConfig& config,
+                                       const std::string& imageBytes,
+                                       const std::string& mode) {
+    AnalysisOutcome outcome;
+    outcome.mode = mode;
+    outcome.modelLoadMs = classifier.modelLoadMs;
+
+    const auto wallStart = std::chrono::steady_clock::now();
+
+    // Decodificar y preprocesar la imagen en memoria (sin escribir a disco).
+    maizvision::ImageTensor tensor;
+    try {
+        tensor = maizvision::preprocessImageBytes(imageBytes, classifier.preprocessConfig);
+    } catch (const std::exception& exception) {
+        outcome.error = exception.what();
+        outcome.errorStatus = 422;
+        return outcome;
+    }
+
+    const auto inferenceStart = std::chrono::steady_clock::now();
+    maizvision::Prediction prediction;
+    try {
+        prediction = classifier.classifier->predict(tensor);
+    } catch (const std::exception& exception) {
+        outcome.error = exception.what();
+        outcome.errorStatus = 500;
+        return outcome;
+    }
+    const auto inferenceEnd = std::chrono::steady_clock::now();
+
+    outcome.ok = true;
+    outcome.classId = prediction.classId;
+    outcome.className = prediction.className;
+    outcome.confidence = prediction.confidence;
+    for (std::size_t index = 0; index < prediction.probabilities.size(); ++index) {
+        outcome.probabilities.emplace_back(
+            maizvision::kModelClassNames[index], prediction.probabilities[index]);
+    }
+    outcome.workMs =
+        std::chrono::duration<double, std::milli>(inferenceEnd - inferenceStart).count();
+    outcome.wallMs =
+        std::chrono::duration<double, std::milli>(inferenceEnd - wallStart).count();
+    outcome.ranks = 0;
     return outcome;
 }
 

@@ -309,9 +309,22 @@ int main() {
     std::cout << "[backend] hostfile: " << config.hostfile
               << " (ranks=" << config.mpiRanks << ")" << std::endl;
 
+    // F2: clasificador persistente. El modelo se carga UNA vez al arrancar.
+    std::string classifierError;
+    auto persistentClassifier = createPersistentClassifier(config, &classifierError);
+    if (persistentClassifier == nullptr) {
+        std::cerr << "[backend] ADVERTENCIA: no se pudo crear el clasificador persistente: "
+                  << classifierError << std::endl;
+        std::cerr << "[backend] se usara el modo legacy (fork) para sequential/openmp"
+                  << std::endl;
+    } else {
+        std::cout << "[backend] clasificador persistente cargado en "
+                  << persistentClassifier->modelLoadMs << " ms" << std::endl;
+    }
+
     HttpServer server(
         bindAddress, port, maxBodyBytes,
-        [&config, allowedOrigins](const HttpRequest& request) -> HttpResponse {
+        [&config, &persistentClassifier, allowedOrigins](const HttpRequest& request) -> HttpResponse {
             HttpResponse response;
 
             const std::string origin = request.header("origin");
@@ -385,7 +398,17 @@ int main() {
                     return response;
                 }
 
-                const AnalysisOutcome outcome = analyzeImage(config, imagePart->data, mode);
+                // F2: para sequential/openmp usar el clasificador persistente si esta
+                // disponible (sin fork ni recarga del modelo). mpi/hybrid siguen
+                // usando analyzeImage (fork + mpirun).
+                AnalysisOutcome outcome;
+                if (persistentClassifier != nullptr &&
+                    (mode == "sequential" || mode == "openmp")) {
+                    outcome = analyzeImagePersistent(*persistentClassifier, config,
+                                                     imagePart->data, mode);
+                } else {
+                    outcome = analyzeImage(config, imagePart->data, mode);
+                }
                 if (!outcome.ok) {
                     response.status = outcome.errorStatus;
                     response.body = "{\"error\":" + jsonString(outcome.error) + ",\"mode\":" +
