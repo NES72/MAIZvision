@@ -189,3 +189,5 @@ página de Configuración y se guarda en `localStorage`.
 - Verificar la semántica real de las anotaciones del dataset (hoja vs. lesión).
 - Definir si la clasificación final es por frame completo o por región agregada.
 - Elegir la versión de Python definitiva (3.11/3.12) según compatibilidad de PyTorch.
+- **Track YOLO11n (Etapa 4):** descartado. El detector YOLO11n fue entrenado 1 época sobre un subconjunto con mAP50 = 0,0487 (`results/yolo11n_reduced_test-2/`). El modelo en producción es MobileNetV3-Small (clasificador de 5 enfermedades, accuracy 0,9806). El track YOLO se conserva como experimento documentado pero no se usa en el pipeline.
+- **Modelo binario de Worker1 (F5):** pendiente de recolección de 1 500-3 000 imágenes negativas. El gate heurístico (F3) cubre el 80 % del problema sin datos externos.

@@ -300,3 +300,60 @@ de entorno del servicio `master` en `compose.yaml`.
 ```
 
 El script funciona desde cualquier directorio: se reposiciona en la raíz del repositorio.
+
+## 17. Pipeline distribuido en tiempo real (F4-F6)
+
+El pipeline MPI de tres etapas (`maizvision_pipeline_bin`) distribuye el procesamiento entre los tres contenedores:
+
+- **Master (rank 0):** servidor HTTP + coordinación MPI.
+- **Worker1 (rank 1):** gate de calidad (OpenCV) + preprocesado.
+- **Worker2 (rank 2):** inferencia ONNX (MobileNetV3-Small, modelo cargado una vez).
+
+### 17.1 Lanzar el pipeline
+
+```powershell
+# Compilar (si no se ha hecho)
+docker compose exec -T -u mpiuser master bash -c '
+  cmake -S /workspace/maizvision -B /tmp/maizvision-build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/maizvision-build -j2
+'
+
+# Distribuir el binario a los workers
+docker compose exec -T -u mpiuser master bash -c '
+  cp /tmp/maizvision-build/maizvision_pipeline_bin /tmp/maizvision_pipeline_bin
+  scp /tmp/maizvision_pipeline_bin mpiuser@worker1:/tmp/maizvision_pipeline_bin
+  scp /tmp/maizvision_pipeline_bin mpiuser@worker2:/tmp/maizvision_pipeline_bin
+'
+
+# Lanzar (3 ranks)
+docker compose exec -d -u mpiuser master bash -c '
+  mpirun --hostfile /opt/maizvision/etc/mpi_hostfile -np 3 /tmp/maizvision_pipeline_bin --model /cluster/fase27/model.onnx > /tmp/pipeline.log 2>&1
+'
+
+# Verificar
+curl.exe -s http://localhost:8000/health
+curl.exe -s http://localhost:8000/metrics
+```
+
+### 17.2 Rendimiento medido
+
+| Modo | wall_ms | ranks |
+|------|---------|-------|
+| sequential (persistente) | 12,6 | 0 |
+| openmp (persistente) | 9,8 | 0 |
+| mpi (legacy, fork) | 1811,3 | 3 |
+| hybrid (legacy, fork) | 1034,0 | 3 |
+| **pipeline (MPI ring)** | **3,8-7,3** | **3** |
+
+### 17.3 Documentación detallada
+
+- [`docs/pipeline/arquitectura.md`](docs/pipeline/arquitectura.md) — anillo MPI, contrato de mensajes, métricas.
+- [`docs/pipeline/metricas.md`](docs/pipeline/metricas.md) — métricas por fotograma y por contenedor.
+- [`docs/pipeline/modelo-worker1.md`](docs/pipeline/modelo-worker1.md) — gate heurístico y modelo binario pendiente.
+
+### 17.4 Nota sobre YOLO11n
+
+El track de detección con YOLO11n (Etapa 4 del plan original) fue **descartado**: el modelo se entrenó
+1 época sobre un subconjunto con mAP50 = 0,0487. El modelo en producción es MobileNetV3-Small
+(clasificador de 5 enfermedades, accuracy 0,9806). El track YOLO se conserva como experimento
+documentado en `results/yolo11n_reduced_test-2/`.
