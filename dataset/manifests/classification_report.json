@@ -1,0 +1,200 @@
+{
+  "generated_at_utc": "2026-11-10T03:38:53.997465+00:00",
+  "repo_root": "D:/DOC word/2do semestre 2026/sistemas paralelos/vision_artificial_proyect",
+  "processed_root": "D:/DOC word/2do semestre 2026/sistemas paralelos/vision_artificial_proyect/dataset/processed",
+  "classification_manifest": "dataset/manifests/classification_manifest.csv",
+  "duplicates_csv": "dataset/manifests/classification_duplicates.csv",
+  "distribution_csv": "dataset/manifests/classification_class_distribution.csv",
+  "source_family_method": "Derivada del nombre del archivo fuente (RS_GLSp, Corn_Common_Rust, etc.). No demuestra la fuente real; numeric_or_uuid_capture agrupa capturas sin etiqueta de origen.",
+  "summary": {
+    "images": 7387,
+    "boxes": 7760,
+    "usable_images": 7387,
+    "class_status": {
+      "ok": 7387
+    },
+    "splits": {
+      "train": {
+        "images": 6566,
+        "boxes": 6907,
+        "classes": {
+          "Common rust": {
+            "images": 1337,
+            "boxes": 1365
+          },
+          "Gray leaf spot": {
+            "images": 1318,
+            "boxes": 1340
+          },
+          "Healthy": {
+            "images": 1416,
+            "boxes": 1442
+          },
+          "Leaf blight": {
+            "images": 1396,
+            "boxes": 1502
+          },
+          "Maize streak virus": {
+            "images": 1099,
+            "boxes": 1258
+          }
+        }
+      },
+      "valid": {
+        "images": 409,
+        "boxes": 424,
+        "classes": {
+          "Common rust": {
+            "images": 77,
+            "boxes": 78
+          },
+          "Gray leaf spot": {
+            "images": 78,
+            "boxes": 80
+          },
+          "Healthy": {
+            "images": 83,
+            "boxes": 83
+          },
+          "Leaf blight": {
+            "images": 100,
+            "boxes": 104
+          },
+          "Maize streak virus": {
+            "images": 71,
+            "boxes": 79
+          }
+        }
+      },
+      "test": {
+        "images": 412,
+        "boxes": 429,
+        "classes": {
+          "Common rust": {
+            "images": 86,
+            "boxes": 92
+          },
+          "Gray leaf spot": {
+            "images": 89,
+            "boxes": 89
+          },
+          "Healthy": {
+            "images": 81,
+            "boxes": 82
+          },
+          "Leaf blight": {
+            "images": 76,
+            "boxes": 79
+          },
+          "Maize streak virus": {
+            "images": 80,
+            "boxes": 87
+          }
+        }
+      }
+    },
+    "class_totals": {
+      "Common rust": {
+        "images": 1500,
+        "boxes": 1535
+      },
+      "Gray leaf spot": {
+        "images": 1485,
+        "boxes": 1509
+      },
+      "Healthy": {
+        "images": 1580,
+        "boxes": 1607
+      },
+      "Leaf blight": {
+        "images": 1572,
+        "boxes": 1685
+      },
+      "Maize streak virus": {
+        "images": 1250,
+        "boxes": 1424
+      }
+    },
+    "source_families": {
+      "train": {
+        "Common rust": {
+          "augmented": 2,
+          "named_common_rust": 1335
+        },
+        "Gray leaf spot": {
+          "augmented": 266,
+          "named_gray_leaf_spot": 1050,
+          "unknown": 2
+        },
+        "Healthy": {
+          "camera_img": 20,
+          "numeric_or_uuid_capture": 1396
+        },
+        "Leaf blight": {
+          "numeric_or_uuid_capture": 1396
+        },
+        "Maize streak virus": {
+          "numeric_or_uuid_capture": 1099
+        }
+      },
+      "valid": {
+        "Common rust": {
+          "named_common_rust": 77
+        },
+        "Gray leaf spot": {
+          "augmented": 15,
+          "named_gray_leaf_spot": 63
+        },
+        "Healthy": {
+          "camera_img": 2,
+          "numeric_or_uuid_capture": 81
+        },
+        "Leaf blight": {
+          "numeric_or_uuid_capture": 100
+        },
+        "Maize streak virus": {
+          "numeric_or_uuid_capture": 71
+        }
+      },
+      "test": {
+        "Common rust": {
+          "named_common_rust": 86
+        },
+        "Gray leaf spot": {
+          "augmented": 28,
+          "named_gray_leaf_spot": 61
+        },
+        "Healthy": {
+          "camera_img": 4,
+          "numeric_or_uuid_capture": 77
+        },
+        "Leaf blight": {
+          "numeric_or_uuid_capture": 76
+        },
+        "Maize streak virus": {
+          "numeric_or_uuid_capture": 80
+        }
+      }
+    }
+  },
+  "checks": {
+    "all_images_present": true,
+    "all_labels_present": true,
+    "all_images_have_exactly_one_class": true,
+    "all_classes_in_all_splits": true,
+    "no_cross_split_duplicates": true,
+    "no_duplicate_class_conflicts": true
+  },
+  "critical_checks_passed": true,
+  "duplicates": {
+    "total_groups": 79,
+    "total_files": 158,
+    "within_split_groups": 79,
+    "within_split_files": 158,
+    "cross_split_groups": 0,
+    "cross_split_files": 0,
+    "class_conflict_groups": 0,
+    "class_conflict_files": 0,
+    "problematic_groups": []
+  }
+}
