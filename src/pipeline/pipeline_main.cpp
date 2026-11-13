@@ -1,0 +1,361 @@
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iomanip>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <mpi.h>
+
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
+
+#include "backend/analyzer.hpp"
+#include "backend/http_server.hpp"
+#include "backend/multipart.hpp"
+#include "inference/model_metadata.hpp"
+#include "inference/onnx_classifier.hpp"
+#include "pipeline/quality_gate.hpp"
+#include "pipeline/ring.hpp"
+#include "vision/image_preprocessor.hpp"
+
+using namespace maizvision;
+using namespace maizvision::backend;
+using namespace maizvision::pipeline;
+
+std::mutex g_mpiMutex;
+
+std::string jsonString(const std::string& value) {
+    std::string result = "\"";
+    for (char c : value) {
+        if (c == '"') result += "\\\"";
+        else if (c == '\\') result += "\\\\";
+        else if (c == '\n') result += "\\n";
+        else result += c;
+    }
+    result += "\"";
+    return result;
+}
+
+std::string jsonNumber(double value) {
+    std::ostringstream stream;
+    stream << std::fixed << std::setprecision(6) << value;
+    std::string result = stream.str();
+    if (result == "-0.000000") result = "0.000000";
+    return result;
+}
+
+std::string jsonInteger(long long value) { return std::to_string(value); }
+
+std::string normalizePath(const std::string& path) {
+    if (path.rfind("/api", 0) == 0) {
+        const std::string trimmed = path.substr(4);
+        return trimmed.empty() ? "/" : trimmed;
+    }
+    return path;
+}
+
+std::string environmentValue(const std::string& name, const std::string& fallback) {
+    const char* value = std::getenv(name.c_str());
+    return (value != nullptr && value[0] != '\0') ? std::string(value) : fallback;
+}
+
+int environmentNumber(const std::string& name, int fallback) {
+    const char* value = std::getenv(name.c_str());
+    if (value == nullptr || value[0] == '\0') return fallback;
+    try { return std::stoi(value); } catch (...) { return fallback; }
+}
+
+// Worker1 loop.
+void runWorker1() {
+    while (true) {
+        FrameHeader frame{};
+        std::vector<std::uint8_t> jpeg;
+        if (!recvFrame(0, frame, jpeg)) break;
+        if (frame.frameId < 0) {
+            FrameHeader sh{}; sh.frameId = -1;
+            MPI_Send(&sh, sizeof(FrameHeader), MPI_BYTE, 2, kTagFrame, MPI_COMM_WORLD);
+            break;
+        }
+
+        const auto t0 = std::chrono::steady_clock::now();
+        ResultHeader rh{};
+        rh.frameId = frame.frameId;
+        rh.valid = 0;
+        std::strncpy(rh.reason, "decode_error", 63);
+        std::strncpy(rh.className, "", 63);
+
+        cv::Mat rgb;
+        try {
+            std::vector<uchar> buffer(jpeg.begin(), jpeg.end());
+            const cv::Mat bgr = cv::imdecode(buffer, cv::IMREAD_COLOR | cv::IMREAD_IGNORE_ORIENTATION);
+            if (bgr.empty()) throw std::runtime_error("decode failed");
+            cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
+        } catch (...) {
+            const auto t1 = std::chrono::steady_clock::now();
+            rh.stageMs[0] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            sendResult(0, rh);
+            continue;
+        }
+
+        QualityGateResult gate = evaluateQuality(rgb, QualityGateConfig{});
+        if (!gate.valid) {
+            const auto t1 = std::chrono::steady_clock::now();
+            rh.valid = 0;
+            std::strncpy(rh.reason, gate.reason.c_str(), 63);
+            rh.stageMs[0] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            sendResult(0, rh);
+            continue;
+        }
+
+        ImageTensor tensor;
+        try {
+            tensor = preprocessRgb(rgb, PreprocessConfig{});
+        } catch (...) {
+            const auto t1 = std::chrono::steady_clock::now();
+            rh.valid = 0;
+            std::strncpy(rh.reason, "preprocess_error", 63);
+            rh.stageMs[0] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            sendResult(0, rh);
+            continue;
+        }
+
+        const auto t1 = std::chrono::steady_clock::now();
+        TensorHeader th{};
+        th.frameId = frame.frameId;
+        th.channels = tensor.channels;
+        th.height = tensor.height;
+        th.width = tensor.width;
+        sendTensor(2, th, tensor.values);
+    }
+}
+
+void runWorker2(const std::string& modelPath) {
+    OnnxClassifier classifier(modelPath, 1);
+    while (true) {
+        TensorHeader th{};
+        std::vector<float> values;
+        if (!recvTensor(1, th, values)) break;
+        if (th.frameId < 0) break;
+
+        const auto t0 = std::chrono::steady_clock::now();
+        ResultHeader rh{};
+        rh.frameId = th.frameId;
+
+        if (th.channels == 0) {
+            rh.valid = 0;
+            std::strncpy(rh.reason, "rejected_by_worker1", 63);
+            std::strncpy(rh.className, "", 63);
+            rh.classId = -1;
+            const auto t1 = std::chrono::steady_clock::now();
+            rh.stageMs[1] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            sendResult(0, rh);
+            continue;
+        }
+
+        ImageTensor tensor;
+        tensor.channels = th.channels;
+        tensor.height = th.height;
+        tensor.width = th.width;
+        tensor.values = values;
+
+        try {
+            Prediction pred = classifier.predict(tensor);
+            rh.valid = 1;
+            std::strncpy(rh.reason, "ok", 63);
+            std::strncpy(rh.className, pred.className.c_str(), 63);
+            rh.classId = pred.classId;
+            for (int i = 0; i < 5; ++i) {
+                rh.probabilities[i] = pred.probabilities[i];
+            }
+        } catch (...) {
+            rh.valid = 0;
+            std::strncpy(rh.reason, "inference_error", 63);
+            rh.classId = -1;
+        }
+
+        const auto t1 = std::chrono::steady_clock::now();
+        rh.stageMs[1] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        sendResult(0, rh);
+    }
+}
+
+int main(int argc, char** argv) {
+    int provided = 0;
+    MPI_Init_thread(&argc, &argv, MPI_THREAD_MULTIPLE, &provided);
+
+    int rank = 0, size = 0;
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+
+    std::string modelPath = "/cluster/fase27/model.onnx";
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--model" && i + 1 < argc) {
+            modelPath = argv[++i];
+        }
+    }
+
+    if (rank == 1) {
+        runWorker1();
+        MPI_Finalize();
+        return 0;
+    }
+    if (rank == 2) {
+        runWorker2(modelPath);
+        MPI_Finalize();
+        return 0;
+    }
+
+    // Rank 0: Master with HTTP server.
+    AnalyzerConfig config;
+    config.modelPath = environmentValue("MAIZVISION_MODEL", config.modelPath);
+    config.binDir = environmentValue("MAIZVISION_BIN_DIR", config.binDir);
+    config.uploadDir = environmentValue("MAIZVISION_UPLOAD_DIR", config.uploadDir);
+    config.hostfile = environmentValue("MAIZVISION_MPI_HOSTFILE", config.hostfile);
+    config.mpiRanks = environmentNumber("MAIZVISION_MPI_RANKS", config.mpiRanks);
+    config.timeoutSeconds = environmentNumber("MAIZVISION_TIMEOUT_SECONDS", config.timeoutSeconds);
+
+    const int port = environmentNumber("MAIZVISION_BACKEND_PORT", 8000);
+    const std::string bindAddress = environmentValue("MAIZVISION_BACKEND_HOST", "0.0.0.0");
+    const std::size_t maxBodyBytes = 12ULL * 1024ULL * 1024ULL;
+
+    std::cout << "[pipeline] master ready, ranks=" << size << std::endl;
+
+    int frameCounter = 0;
+    int droppedFrames = 0;
+
+    HttpServer server(bindAddress, port, maxBodyBytes,
+        [&config, &frameCounter, &droppedFrames, size]
+        (const HttpRequest& request) -> HttpResponse {
+            HttpResponse response;
+            const std::string origin = request.header("origin");
+            response.extraHeaders.emplace_back("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+            response.extraHeaders.emplace_back("Access-Control-Allow-Headers", "Content-Type");
+
+            if (request.method == "OPTIONS") {
+                response.status = 204;
+                response.contentType = "text/plain; charset=utf-8";
+                return response;
+            }
+
+            const std::string path = normalizePath(request.path);
+
+            if (request.method == "GET" && path == "/health") {
+                response.status = 200;
+                std::ostringstream h;
+                h << "{\"status\":\"ok\",\"service\":\"maizvision-pipeline\","
+                  << "\"mpi\":{\"ranks\":" << size << "},"
+                  << "\"dropped_frames\":" << droppedFrames << "}";
+                response.body = h.str();
+                return response;
+            }
+
+            if (request.method == "POST" && path == "/analyze") {
+                const std::string contentType = request.header("content-type");
+                const std::string boundary = extractBoundary(contentType);
+                if (boundary.empty()) {
+                    response.status = 415;
+                    response.body = "{\"error\":\"Se requiere multipart/form-data con la imagen\"}";
+                    return response;
+                }
+                const std::vector<MultipartPart> parts = parseMultipart(request.body, boundary);
+                const MultipartPart* imagePart = nullptr;
+                std::string mode;
+                for (const auto& part : parts) {
+                    if (part.name == "image" && !part.filename.empty()) imagePart = &part;
+                    else if (part.name == "mode") mode = part.data;
+                }
+                if (imagePart == nullptr) {
+                    response.status = 422;
+                    response.body = "{\"error\":\"No se recibio el campo 'image'\"}";
+                    return response;
+                }
+                if (mode.empty()) mode = "sequential";
+                if (imagePart->data.empty()) {
+                    response.status = 422;
+                    response.body = "{\"error\":\"El archivo de imagen esta vacio\"}";
+                    return response;
+                }
+
+                const int frameId = ++frameCounter;
+                FrameHeader fh{};
+                fh.frameId = frameId;
+                fh.jpegSize = static_cast<int>(imagePart->data.size());
+                fh.timestamp = std::chrono::duration<double>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+
+                std::vector<std::uint8_t> jpeg(imagePart->data.begin(), imagePart->data.end());
+
+                std::lock_guard<std::mutex> lock(g_mpiMutex);
+                sendFrame(1, fh, jpeg);
+
+                ResultHeader result{};
+                MPI_Status status;
+                int got = 0;
+                auto deadline = std::chrono::steady_clock::now() +
+                    std::chrono::seconds(config.timeoutSeconds);
+                while (true) {
+                    int flag = 0;
+                    MPI_Iprobe(MPI_ANY_SOURCE, kTagResult, MPI_COMM_WORLD, &flag, &status);
+                    if (flag) {
+                        MPI_Recv(&result, sizeof(ResultHeader), MPI_BYTE, status.MPI_SOURCE,
+                                 kTagResult, MPI_COMM_WORLD, &status);
+                        if (result.frameId == frameId) { got = 1; }
+                        break;
+                    }
+                    if (std::chrono::steady_clock::now() > deadline) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                }
+
+                if (!got) {
+                    response.status = 504;
+                    response.body = "{\"error\":\"Timeout esperando resultado del pipeline\"}";
+                    return response;
+                }
+
+                std::ostringstream body;
+                body << "{\"valid\":" << (result.valid ? "true" : "false")
+                     << ",\"reason\":" << jsonString(std::string(result.reason))
+                     << ",\"class_id\":" << result.classId
+                     << ",\"class_name\":" << jsonString(std::string(result.className))
+                     << ",\"confidence\":" << jsonNumber(result.probabilities[result.classId >= 0 && result.classId < 5 ? result.classId : 0])
+                     << ",\"probabilities\":[";
+                for (int i = 0; i < 5; ++i) {
+                    if (i > 0) body << ",";
+                    body << "{\"class_name\":" << jsonString(std::string(kModelClassNames[i]))
+                         << ",\"probability\":" << jsonNumber(result.probabilities[i]) << "}";
+                }
+                body << "],\"mode\":\"pipeline\""
+                     << ",\"work_ms\":" << jsonNumber(result.stageMs[1])
+                     << ",\"wall_ms\":" << jsonNumber(result.stageMs[1])
+                     << ",\"model_load_ms\":0"
+                     << ",\"ranks\":" << size
+                     << ",\"filename\":" << jsonString(imagePart->filename)
+                     << "}";
+                response.status = 200;
+                response.body = body.str();
+                return response;
+            }
+
+            response.status = 404;
+            response.body = "{\"error\":\"Ruta no encontrada\"}";
+            return response;
+        });
+
+    server.run();
+
+    // Shutdown: send shutdown to workers.
+    FrameHeader sh{}; sh.frameId = -1;
+    MPI_Send(&sh, sizeof(FrameHeader), MPI_BYTE, 1, kTagFrame, MPI_COMM_WORLD);
+    MPI_Send(&sh, sizeof(FrameHeader), MPI_BYTE, 2, kTagFrame, MPI_COMM_WORLD);
+
+    MPI_Finalize();
+    return 0;
+}

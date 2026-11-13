@@ -280,3 +280,18 @@ endif()
 if(TARGET maizvision_pipeline)
     target_link_libraries(maizvision_backend PRIVATE maizvision_pipeline)
 endif()
+
+# Ejecutable del pipeline distribuido (MPI, 3 ranks).
+if(MAIZVISION_USE_MPI AND MAIZVISION_USE_OPENMP AND TARGET maizvision_vision)
+    add_executable(maizvision_pipeline_bin
+        src/pipeline/pipeline_main.cpp
+        src/pipeline/ring.cpp
+        src/backend/http_server.cpp
+        src/backend/multipart.cpp
+    )
+    target_include_directories(maizvision_pipeline_bin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(maizvision_pipeline_bin PRIVATE cxx_std_17)
+    target_link_libraries(maizvision_pipeline_bin PRIVATE
+        maizvision_vision maizvision_pipeline maizvision_inference
+        MPI::MPI_CXX OpenMP::OpenMP_CXX Threads::Threads)
+endif()
