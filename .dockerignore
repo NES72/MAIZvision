@@ -22,3 +22,5 @@ __pycache__
 *.log
 infrastructure/config
 infrastructure/docker/ssh
+web/node_modules
+web/dist

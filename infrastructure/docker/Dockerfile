@@ -1,10 +1,16 @@
 FROM ubuntu:24.04
 
+ARG OPENCV_VERSION=4.6.0+dfsg-13.1ubuntu1
+ARG ONNXRUNTIME_VERSION=1.31.1
+ARG ONNXRUNTIME_SHA256=C849E36A1EF3E22D4FF217B9D1CE4A3CF5B9467B975610913AE959AD5B16BDC9
+
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LANG=C.UTF-8
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update -o Acquire::Check-Date=false -o Acquire::Check-Valid-Until=false \
+    && apt-get install -y --no-install-recommends \
         ca-certificates \
+        curl \
         gcc \
         g++ \
         make \
@@ -15,10 +21,49 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         openssh-server \
         iputils-ping \
         netcat-openbsd \
+        pkg-config \
+        libopencv-core-dev=${OPENCV_VERSION} \
+        libopencv-imgproc-dev=${OPENCV_VERSION} \
+        libopencv-imgcodecs-dev=${OPENCV_VERSION} \
+    && cd /tmp \
+    && apt-get download libopencv-dev=${OPENCV_VERSION} \
+    && dpkg-deb -x libopencv-dev_*.deb / \
+    && rm -f libopencv-dev_*.deb \
+    && cd / \
     && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get install -y --no-install-recommends cmake \
+RUN apt-get update -o Acquire::Check-Date=false -o Acquire::Check-Valid-Until=false \
+    && apt-get install -y --no-install-recommends cmake \
     && rm -rf /var/lib/apt/lists/*
+
+RUN apt-get update -o Acquire::Check-Date=false -o Acquire::Check-Valid-Until=false \
+    && apt-get install -y --no-install-recommends \
+        libopencv-calib3d406t64=${OPENCV_VERSION} \
+        libopencv-contrib406t64=${OPENCV_VERSION} \
+        libopencv-dnn406t64=${OPENCV_VERSION} \
+        libopencv-features2d406t64=${OPENCV_VERSION} \
+        libopencv-flann406t64=${OPENCV_VERSION} \
+        libopencv-highgui406t64=${OPENCV_VERSION} \
+        libopencv-ml406t64=${OPENCV_VERSION} \
+        libopencv-objdetect406t64=${OPENCV_VERSION} \
+        libopencv-photo406t64=${OPENCV_VERSION} \
+        libopencv-shape406t64=${OPENCV_VERSION} \
+        libopencv-stitching406t64=${OPENCV_VERSION} \
+        libopencv-superres406t64=${OPENCV_VERSION} \
+        libopencv-video406t64=${OPENCV_VERSION} \
+        libopencv-videoio406t64=${OPENCV_VERSION} \
+        libopencv-videostab406t64=${OPENCV_VERSION} \
+        libopencv-viz406t64=${OPENCV_VERSION} \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+
+RUN set -eux; \
+    curl -fsSL -o /tmp/onnxruntime.tgz \
+        "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz"; \
+    echo "${ONNXRUNTIME_SHA256}  /tmp/onnxruntime.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/onnxruntime.tgz -C /usr/local --strip-components=1; \
+    rm /tmp/onnxruntime.tgz; \
+    if [ ! -e /usr/local/lib64 ]; then ln -s /usr/local/lib /usr/local/lib64; fi; \
+    ldconfig
 
 RUN set -eux; \
     userdel -r ubuntu || true; \
