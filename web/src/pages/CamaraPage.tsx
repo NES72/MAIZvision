@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MODALITIES } from "../data/catalog";
 import { blobToFile } from "../services/image";
+import { translateClassName } from "../utils";
 import type { AnalysisResponse, AnalysisSource, ModalityId } from "../types";
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
@@ -227,7 +228,7 @@ export function CamaraPage({
         if (result.valid) {
           stopCameraRef.current();
           setMessage(
-            `Diagnóstico válido: ${result.className} (${(result.confidence * 100).toFixed(2)} %). Cámara detenida.`,
+            `Diagnóstico válido: ${translateClassName(result.className)} (${(result.confidence * 100).toFixed(2)} %). Cámara detenida.`,
           );
         }
       } catch (error) {
@@ -601,7 +602,7 @@ export function CamaraPage({
             </div>
             {latest && (
               <Badge dot tone="ready">
-                {latest.result.className}
+                  {translateClassName(latest.result.className)}
               </Badge>
             )}
           </div>
@@ -614,7 +615,7 @@ export function CamaraPage({
               <dl className="metric-list">
                 <div>
                   <dt>Enfermedad detectada</dt>
-                  <dd>{latest.result.className}</dd>
+                      <dd>{translateClassName(latest.result.className)}</dd>
                 </div>
                 <div>
                   <dt>Confianza</dt>
@@ -633,7 +634,7 @@ export function CamaraPage({
               <ul className="probability-list">
                 {latest.result.probabilities.map((probability) => (
                   <li key={probability.className}>
-                    <span className="probability-label">{probability.className}</span>
+                    <span className="probability-label">{translateClassName(probability.className)}</span>
                     <span className="probability-track">
                       <span
                         className={`probability-bar${

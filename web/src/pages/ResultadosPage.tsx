@@ -1,4 +1,5 @@
 import { CLASS_CATALOG } from "../data/catalog";
+import { translateClassName } from "../utils";
 import type { AnalysisResponse, ModalityId, SelectedImage } from "../types";
 import { Badge } from "../components/Badge";
 import { EmptyState } from "../components/EmptyState";
@@ -68,7 +69,7 @@ export function ResultadosPage({ image, analysis, modality, onGoToAnalysis }: Re
 
             <div className="result-placeholder result-placeholder--filled">
               <span className="result-placeholder-label">Enfermedad detectada</span>
-              <span className="result-placeholder-value">{analysis.className}</span>
+              <span className="result-placeholder-value">{translateClassName(analysis.className)}</span>
               <span className="result-placeholder-note">
                 Clase {analysis.classId} del modelo MobileNetV3-Small.
               </span>
@@ -136,7 +137,7 @@ export function ResultadosPage({ image, analysis, modality, onGoToAnalysis }: Re
           <ul className="probability-list">
             {analysis.probabilities.map((probability) => (
               <li key={probability.className}>
-                <span className="probability-label">{probability.className}</span>
+                <span className="probability-label">{translateClassName(probability.className)}</span>
                 <span className="probability-track">
                   <span
                     className={`probability-bar${

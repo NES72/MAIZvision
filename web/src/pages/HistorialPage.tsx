@@ -4,6 +4,7 @@ import type { AnalysisRecord, ModalityId } from "../types";
 import { Badge } from "../components/Badge";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
+import { translateClassName } from "../utils";
 import { PageHeader } from "../components/PageHeader";
 import { ThumbnailImage } from "../components/ThumbnailImage";
 
@@ -188,7 +189,7 @@ export function HistorialPage({ history, onDelete, onClear }: HistorialPageProps
                         {MODALITIES.find((item) => item.id === record.mode)?.name ?? record.mode}
                       </td>
                       <td>
-                        <strong className="cell-class">{record.className}</strong>
+                        <strong className="cell-class">{translateClassName(record.className)}</strong>
                       </td>
                       <td>{(record.confidence * 100).toFixed(2)}%</td>
                       <td>{formatDuration(record.workMs)}</td>

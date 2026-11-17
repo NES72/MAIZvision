@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { MODALITIES } from "../data/catalog";
 import { requestAnalysis } from "../services/api";
-import { validateImageFile } from "../utils";
+import { validateImageFile, translateClassName } from "../utils";
 import type { ComparisonRow, ModalityId } from "../types";
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
@@ -259,7 +259,7 @@ export function ComparacionPage({
                     {row.status === "ok" ? (
                       <>
                         <td>
-                          <strong className="cell-class">{row.className}</strong>
+                          <strong className="cell-class">{translateClassName(row.className ?? "")}</strong>
                         </td>
                         <td>{((row.confidence ?? 0) * 100).toFixed(2)}%</td>
                         <td>{(row.workMs ?? 0).toFixed(2)} ms</td>

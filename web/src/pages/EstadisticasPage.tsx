@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { MODALITIES } from "../data/catalog";
+import { translateClassName } from "../utils";
 import type { AnalysisRecord, ModalityId } from "../types";
 import { Badge } from "../components/Badge";
 import { EmptyState } from "../components/EmptyState";
@@ -52,7 +53,7 @@ export function EstadisticasPage({ history }: EstadisticasPageProps) {
     const byClass = buildDistribution(
       history,
       (record) => String(record.classId),
-      (key) => history.find((record) => String(record.classId) === key)?.className ?? key,
+      (key) => translateClassName(history.find((record) => String(record.classId) === key)?.className ?? key),
     );
     const byModality = buildDistribution(
       history,
