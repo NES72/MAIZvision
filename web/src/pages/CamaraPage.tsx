@@ -236,14 +236,13 @@ export function CamaraPage({
           const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
           setFps(avg > 0 ? 1000 / avg : 0);
         }
-        // Detener la camara solo cuando existe un diagnostico valido (no por un
-        // HTTP 200 generico). Mientras el gate (F3/F4) no exista, el backend
-        // marca valid=true en cada clasificacion correcta.
         if (result.valid) {
-          stopCameraRef.current();
+          setAutoError(null);
           setMessage(
-            `Diagnóstico válido: ${translateClassName(result.className)} (${(result.confidence * 100).toFixed(2)} %). Cámara detenida.`,
+            `Diagnóstico: ${translateClassName(result.className)} (${(result.confidence * 100).toFixed(2)} %). Capturando...`,
           );
+        } else {
+          setAutoError(REJECTION_REASONS[result.reason] ?? `Rechazado: ${result.reason}`);
         }
       } catch (error) {
         setAutoError(
