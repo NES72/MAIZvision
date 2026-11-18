@@ -7,12 +7,14 @@
 namespace maizvision {
 
 struct QualityGateConfig {
-    double sharpnessMin = 30.0;
-    double brightnessMin = 20.0;
-    double brightnessMax = 245.0;
-    double leafAreaMin = 0.05;
-    double greenRatioMin = 0.02;
-    int minSidePixels = 120;
+    double sharpnessMin = 50.0;
+    double brightnessMin = 30.0;
+    double brightnessMax = 240.0;
+    double leafAreaMin = 0.10;
+    double greenRatioMin = 0.05;
+    double minAspectRatio = 0.25;
+    double maxAspectRatio = 4.0;
+    int minSidePixels = 200;
 };
 
 struct QualityGateResult {

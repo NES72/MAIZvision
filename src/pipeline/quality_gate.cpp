@@ -52,25 +52,32 @@ QualityGateResult evaluateQuality(const cv::Mat& rgb, const QualityGateConfig& c
     cv::Mat labels, stats, centroids;
     const int numLabels = cv::connectedComponentsWithStats(greenMask, labels, stats, centroids, 8, CV_32S);
     double largestArea = 0.0;
+    double largestAspectRatio = 1.0;
     for (int i = 1; i < numLabels; ++i) {
         const int area = stats.at<int>(i, cv::CC_STAT_AREA);
         if (area > largestArea) {
             largestArea = area;
+            const int w = stats.at<int>(i, cv::CC_STAT_WIDTH);
+            const int h = stats.at<int>(i, cv::CC_STAT_HEIGHT);
+            largestAspectRatio = (h > 0) ? static_cast<double>(w) / h : 1.0;
         }
     }
     result.leafAreaRatio = largestArea / totalPixels;
 
-    // Decision.
+    // Decision: requiere verde suficiente Y un componente grande con forma plausible.
     if (result.sharpness < config.sharpnessMin) {
         result.reason = "blur";
     } else if (result.brightness < config.brightnessMin) {
         result.reason = "low_light";
     } else if (result.brightness > config.brightnessMax) {
         result.reason = "overexposed";
-    } else if (result.leafAreaRatio < config.leafAreaMin && result.greenRatio < config.greenRatioMin) {
+    } else if (result.greenRatio < config.greenRatioMin) {
         result.reason = "no_leaf";
     } else if (result.leafAreaRatio < config.leafAreaMin) {
         result.reason = "too_small";
+    } else if (largestAspectRatio < config.minAspectRatio ||
+               largestAspectRatio > config.maxAspectRatio) {
+        result.reason = "no_leaf";
     } else {
         result.valid = true;
         result.reason = "ok";

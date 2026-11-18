@@ -97,6 +97,15 @@ export function CamaraPage({
   const [lastCaptureAt, setLastCaptureAt] = useState<Date | null>(null);
   const [lastAnalysisAt, setLastAnalysisAt] = useState<Date | null>(null);
   const [autoError, setAutoError] = useState<string | null>(null);
+
+  const REJECTION_REASONS: Record<string, string> = {
+    blur: "Imagen borrosa. Enfoca mejor la hoja.",
+    low_light: "Poca iluminación. Busca más luz.",
+    overexposed: "Imagen sobreexpuesta. Evita la luz directa.",
+    too_small: "Hoja muy pequeña. Acerca la cámara.",
+    no_leaf: "No se detectó una hoja de maíz. Enfoca una hoja.",
+    invalid_image: "Imagen no válida.",
+  };
   const [capturedCount, setCapturedCount] = useState(0);
   const [rejectedCount, setRejectedCount] = useState(0);
   const [fps, setFps] = useState(0);
@@ -212,6 +221,11 @@ export function CamaraPage({
         lastUrlRef.current = captured.url;
         setLastAnalysisAt(new Date());
         setCapturedCount((value) => value + 1);
+        if (!result.valid) {
+          setAutoError(REJECTION_REASONS[result.reason] ?? `Rechazado: ${result.reason}`);
+        } else {
+          setAutoError(null);
+        }
         const now = Date.now();
         fpsWindowRef.current = [...fpsWindowRef.current, now].slice(-6);
         if (fpsWindowRef.current.length >= 2) {
