@@ -1,4 +1,5 @@
 import { CLASS_CATALOG } from "../data/catalog";
+import { DISEASE_KNOWLEDGE } from "../data/diseaseKnowledge";
 import { translateClassName } from "../utils";
 import type { AnalysisResponse, ModalityId, SelectedImage } from "../types";
 import { Badge } from "../components/Badge";
@@ -152,6 +153,77 @@ export function ResultadosPage({ image, analysis, modality, onGoToAnalysis }: Re
           </ul>
         </section>
       )}
+
+      {analysis && (() => {
+        const info = DISEASE_KNOWLEDGE.find((d) => d.id === analysis.classId);
+        if (!info) return null;
+        return (
+          <section className="card">
+            <div className="card-heading">
+              <div>
+                <p className="eyebrow">Diagnóstico explicativo</p>
+                <h3>{info.label}</h3>
+              </div>
+              <Badge tone="ready">Confianza {percent(analysis.confidence)}</Badge>
+            </div>
+
+            <div className="note note--info note--block">
+              <Icon name="info" size={16} />
+              <span>{info.description}</span>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-block">
+                <h4 className="detail-subtitle">Síntomas</h4>
+                <ul className="detail-list">
+                  {info.symptoms.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="detail-block">
+                <h4 className="detail-subtitle">Causas / agente</h4>
+                <p className="detail-text">{info.causes}</p>
+                <h4 className="detail-subtitle">Condiciones favorables</h4>
+                <p className="detail-text">{info.conditions}</p>
+              </div>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-block">
+                <h4 className="detail-subtitle">Prevención</h4>
+                <ul className="detail-list">
+                  {info.prevention.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="detail-block">
+                <h4 className="detail-subtitle">Manejo</h4>
+                <ul className="detail-list">
+                  {info.management.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="detail-block">
+              <h4 className="detail-subtitle">Tratamiento</h4>
+              <p className="detail-text">{info.treatment}</p>
+            </div>
+
+            <div className="note note--warning note--block">
+              <Icon name="info" size={16} />
+              <span>{info.warning}</span>
+            </div>
+
+            <p className="card-hint">
+              Fuentes: {info.sources.join("; ")}
+            </p>
+          </section>
+        );
+      })()}
 
       <section className="card">
         <div className="card-heading">
