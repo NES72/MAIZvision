@@ -1,7 +1,7 @@
-#include <array>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 #include "inference/onnx_classifier.hpp"
 
@@ -17,12 +17,12 @@ void expectNear(float actual, float expected, float tolerance, const char* label
 
 int main() {
     try {
-        const std::array<float, 5> uniform = maizvision::softmax({0.0F, 0.0F, 0.0F, 0.0F, 0.0F});
+        const std::vector<float> uniform = maizvision::softmax({0.0F, 0.0F, 0.0F, 0.0F, 0.0F});
         for (const float probability : uniform) {
             expectNear(probability, 0.2F, 1.0e-6F, "softmax uniforme");
         }
 
-        const std::array<float, 5> dominant =
+        const std::vector<float> dominant =
             maizvision::softmax({1000.0F, 0.0F, 0.0F, 0.0F, 0.0F});
         expectNear(dominant[0], 1.0F, 1.0e-6F, "softmax dominante");
         float sum = 0.0F;

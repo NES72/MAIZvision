@@ -285,7 +285,8 @@ int main(int argc, char** argv) {
         }
 
         const auto modelStart = std::chrono::steady_clock::now();
-        maizvision::OnnxClassifier classifier(options.model, options.threads);
+        std::vector<std::string> classNames(maizvision::kModelClassNames.begin(), maizvision::kModelClassNames.end());
+    maizvision::OnnxClassifier classifier(options.model, options.threads, maizvision::kModelNumClasses, classNames);
         const auto modelEnd = std::chrono::steady_clock::now();
         const double modelLoadMs = elapsedMilliseconds(modelStart, modelEnd);
 

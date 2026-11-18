@@ -13,6 +13,7 @@ namespace maizvision::backend {
 
 struct AnalyzerConfig {
     std::string modelPath = "/cluster/fase27/model.onnx";
+    std::string leafGateModelPath = "/cluster/fase27/leaf_gate/leaf_gate.onnx";
     std::string binDir = "/cluster/fase27/bin";
     std::string uploadDir = "/cluster/fase27/uploads";
     std::string hostfile = "/opt/maizvision/etc/mpi_hostfile";
@@ -52,9 +53,11 @@ struct AnalysisOutcome {
 // Clasificador persistente: mantiene la sesion ONNX Runtime viva entre
 // peticiones para evitar la recarga del modelo en cada fotograma (F2).
 struct PersistentClassifier {
-    std::unique_ptr<maizvision::OnnxClassifier> classifier;
+    std::unique_ptr<maizvision::OnnxClassifier> classifier;  // 5-class disease model
+    std::unique_ptr<maizvision::OnnxClassifier> leafGate;    // 2-class leaf gate (optional)
     maizvision::PreprocessConfig preprocessConfig{};
     double modelLoadMs = 0.0;
+    double leafGateLoadMs = 0.0;
 };
 
 std::unique_ptr<PersistentClassifier> createPersistentClassifier(const AnalyzerConfig& config,

@@ -53,7 +53,7 @@ struct ResultRecord {
     int index = -1;
     int classId = -1;
     float confidence = 0.0F;
-    std::array<float, 5> probabilities{};
+    std::vector<float> probabilities;
     double readMs = 0.0;
     double preprocessMs = 0.0;
     double inferenceMs = 0.0;

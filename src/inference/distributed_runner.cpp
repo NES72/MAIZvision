@@ -130,7 +130,8 @@ int runDistributedInference(int argc, char** argv, bool hybrid) {
         const int localCount = counts[static_cast<std::size_t>(rank)];
 
         const auto modelStart = MPI_Wtime();
-        maizvision::OnnxClassifier classifier(options.model, 1);
+        std::vector<std::string> classNames(maizvision::kModelClassNames.begin(), maizvision::kModelClassNames.end());
+    maizvision::OnnxClassifier classifier(options.model, 1, maizvision::kModelNumClasses, classNames);
         const double modelLoadMs = (MPI_Wtime() - modelStart) * 1000.0;
 
         MPI_Barrier(MPI_COMM_WORLD);

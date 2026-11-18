@@ -149,7 +149,8 @@ void runWorker1() {
 }
 
 void runWorker2(const std::string& modelPath) {
-    OnnxClassifier classifier(modelPath, 1);
+    std::vector<std::string> classNames(maizvision::kModelClassNames.begin(), maizvision::kModelClassNames.end());
+    OnnxClassifier classifier(modelPath, 1, maizvision::kModelNumClasses, classNames);
     while (true) {
         TensorHeader th{};
         std::vector<float> values;

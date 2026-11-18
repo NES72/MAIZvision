@@ -3,6 +3,7 @@
 #include "inference/model_metadata.hpp"
 #include "pipeline/quality_gate.hpp"
 
+#include <iostream>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -535,7 +536,8 @@ std::unique_ptr<PersistentClassifier> createPersistentClassifier(const AnalyzerC
     auto classifier = std::make_unique<PersistentClassifier>();
     const auto start = std::chrono::steady_clock::now();
     try {
-        classifier->classifier = std::make_unique<maizvision::OnnxClassifier>(config.modelPath, 1);
+        std::vector<std::string> classNames(kModelClassNames.begin(), kModelClassNames.end());
+        classifier->classifier = std::make_unique<maizvision::OnnxClassifier>(config.modelPath, 1, kModelNumClasses, classNames);
     } catch (const std::exception& exception) {
         if (error != nullptr) {
             *error = exception.what();
@@ -545,6 +547,30 @@ std::unique_ptr<PersistentClassifier> createPersistentClassifier(const AnalyzerC
     const auto end = std::chrono::steady_clock::now();
     classifier->modelLoadMs =
         std::chrono::duration<double, std::milli>(end - start).count();
+
+    // Cargar el gate binario (opcional: si no existe, se usa solo el heuristico).
+    std::ifstream leafFile(config.leafGateModelPath);
+    if (leafFile.good()) {
+        leafFile.close();
+        const auto leafStart = std::chrono::steady_clock::now();
+        try {
+            std::vector<std::string> leafNames = {"HOJA_MAIZ", "NO_HOJA_MAIZ"};
+            classifier->leafGate = std::make_unique<maizvision::OnnxClassifier>(
+                config.leafGateModelPath, 1, 2, leafNames);
+            const auto leafEnd = std::chrono::steady_clock::now();
+            classifier->leafGateLoadMs =
+                std::chrono::duration<double, std::milli>(leafEnd - leafStart).count();
+            std::cout << "[backend] gate binario cargado en "
+                      << classifier->leafGateLoadMs << " ms" << std::endl;
+        } catch (const std::exception& exception) {
+            std::cerr << "[backend] ADVERTENCIA: no se pudo cargar el gate binario: "
+                      << exception.what() << std::endl;
+            classifier->leafGate.reset();
+        }
+    } else {
+        std::cout << "[backend] gate binario no encontrado en " << config.leafGateModelPath
+                  << " (se usa solo el gate heuristico)" << std::endl;
+    }
     return classifier;
 }
 
@@ -582,6 +608,24 @@ AnalysisOutcome analyzeImagePersistent(PersistentClassifier& classifier,
         outcome.reason = gate.reason;
         outcome.wallMs = gate.stageMs;
         return outcome;
+    }
+
+    // Gate binario (modelo HOJA_MAIZ / NO_HOJA_MAIZ), si esta disponible.
+    if (classifier.leafGate != nullptr) {
+        try {
+            maizvision::ImageTensor leafTensor =
+                maizvision::preprocessRgb(rgb, classifier.preprocessConfig);
+            maizvision::Prediction leafPred = classifier.leafGate->predict(leafTensor);
+            if (leafPred.classId == 1) {  // NO_HOJA_MAIZ
+                outcome.ok = true;
+                outcome.valid = false;
+                outcome.reason = "no_leaf";
+                outcome.wallMs = gate.stageMs;
+                return outcome;
+            }
+        } catch (const std::exception&) {
+            // Si el gate binario falla, se continua con el heuristico (no bloquear).
+        }
     }
 
     // Preprocesar la imagen para el modelo.

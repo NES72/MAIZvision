@@ -26,24 +26,28 @@ Ort::SessionOptions makeSessionOptions(int threads) {
 
 }
 
-std::array<float, 5> softmax(const std::array<float, 5>& logits) {
+std::vector<float> softmax(const std::vector<float>& logits) {
+    if (logits.empty()) return {};
     const float maximum = *std::max_element(logits.begin(), logits.end());
-    std::array<double, 5> exponentials{};
+    std::vector<double> exponentials(logits.size(), 0.0);
     double sum = 0.0;
     for (std::size_t index = 0; index < logits.size(); ++index) {
         exponentials[index] = std::exp(static_cast<double>(logits[index] - maximum));
         sum += exponentials[index];
     }
 
-    std::array<float, 5> probabilities{};
+    std::vector<float> probabilities(logits.size(), 0.0F);
     for (std::size_t index = 0; index < probabilities.size(); ++index) {
         probabilities[index] = static_cast<float>(exponentials[index] / sum);
     }
     return probabilities;
 }
 
-OnnxClassifier::OnnxClassifier(const std::string& modelPath, int threads)
-    : env_(ORT_LOGGING_LEVEL_WARNING, "maizvision"),
+OnnxClassifier::OnnxClassifier(const std::string& modelPath, int threads, int numClasses,
+                               const std::vector<std::string>& classNames)
+    : numClasses_(numClasses),
+      classNames_(classNames),
+      env_(ORT_LOGGING_LEVEL_WARNING, "maizvision"),
       session_(env_, modelPath.c_str(), makeSessionOptions(threads)) {
     if (session_.GetInputCount() != 1 || session_.GetOutputCount() != 1) {
         throw std::runtime_error("El modelo debe tener una entrada y una salida");
@@ -60,7 +64,7 @@ OnnxClassifier::OnnxClassifier(const std::string& modelPath, int threads)
     const auto outputShape = session_.GetOutputTypeInfo(0)
                                  .GetTensorTypeAndShapeInfo()
                                  .GetShape();
-    if (outputShape.size() != 2 || (outputShape[1] > 0 && outputShape[1] != kModelNumClasses)) {
+    if (outputShape.size() != 2 || (outputShape[1] > 0 && outputShape[1] != numClasses_)) {
         throw std::runtime_error("Forma de salida ONNX incompatible");
     }
 
@@ -104,26 +108,29 @@ Prediction OnnxClassifier::predict(const ImageTensor& tensor) {
     if (outputInfo.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
         throw std::runtime_error("La salida ONNX no es float32");
     }
-    if (outputInfo.GetElementCount() != kModelNumClasses) {
-        throw std::runtime_error("La salida ONNX no contiene cinco logits");
+    if (outputInfo.GetElementCount() != static_cast<std::size_t>(numClasses_)) {
+        throw std::runtime_error("La salida ONNX no contiene el numero esperado de logits");
     }
 
     const float* logits = outputs[0].GetTensorData<float>();
-    std::array<float, kModelNumClasses> logitArray{};
-    std::copy(logits, logits + kModelNumClasses, logitArray.begin());
+    std::vector<float> logitVec(logits, logits + numClasses_);
 
     Prediction prediction;
-    prediction.probabilities = softmax(logitArray);
+    prediction.probabilities = softmax(logitVec);
     prediction.classId = static_cast<int>(
         std::distance(prediction.probabilities.begin(),
                       std::max_element(prediction.probabilities.begin(),
                                        prediction.probabilities.end())));
-    if (prediction.classId < 0 || prediction.classId >= kModelNumClasses) {
+    if (prediction.classId < 0 || prediction.classId >= numClasses_) {
         throw std::runtime_error("Indice de clase fuera de rango");
     }
-    prediction.className = kModelClassNames[static_cast<std::size_t>(prediction.classId)];
+    if (static_cast<std::size_t>(prediction.classId) < classNames_.size()) {
+        prediction.className = classNames_[static_cast<std::size_t>(prediction.classId)];
+    } else {
+        prediction.className = "class_" + std::to_string(prediction.classId);
+    }
     prediction.confidence = prediction.probabilities[static_cast<std::size_t>(prediction.classId)];
     return prediction;
 }
 
-}
+}  // namespace maizvision
