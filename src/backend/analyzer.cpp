@@ -623,9 +623,15 @@ AnalysisOutcome analyzeImagePersistent(PersistentClassifier& classifier,
                 outcome.wallMs = gate.stageMs;
                 return outcome;
             }
-        } catch (const std::exception&) {
-            // Si el gate binario falla, se continua con el heuristico (no bloquear).
+        } catch (const std::exception& e) {
+            outcome.error = std::string("Error de validacion de hoja: ") + e.what();
+            outcome.errorStatus = 503;
+            return outcome;
         }
+    } else {
+        outcome.error = "Modelo de validacion de hoja no disponible";
+        outcome.errorStatus = 503;
+        return outcome;
     }
 
     // Preprocesar la imagen para el modelo.

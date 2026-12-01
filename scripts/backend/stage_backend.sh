@@ -40,6 +40,10 @@ if [[ ! -f "$STAGE/model.onnx" ]]; then
 fi
 
 cp "$SEQ_BIN" "$OMP_BIN" "$MPI_BIN" "$HYB_BIN" "$BACKEND_BIN" "$STAGE/bin/"
+if [[ ! -s "$STAGE/leaf_gate/leaf_gate.onnx" && -s "$REPO/results/leaf_verification/onnx_export_v2/leaf_gate.onnx" ]]; then
+    mkdir -p "$STAGE/leaf_gate"
+    cp "$REPO/results/leaf_verification/onnx_export_v2/leaf_gate.onnx" "$STAGE/leaf_gate/leaf_gate.onnx"
+fi
 chown -R mpiuser:mpiuser "$STAGE"
 chmod 755 "$STAGE/bin"/*
 

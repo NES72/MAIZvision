@@ -46,6 +46,7 @@ services:
       MAIZVISION_CORS_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
     ports:
       - "8000:8000"
+      - "127.0.0.1:8011:8011"
     volumes:
       - ssh_keys:/keys:ro
       - cluster_shared:/cluster
@@ -104,7 +105,8 @@ services:
       - ssh_keys:/keys
     depends_on:
       master:
-        condition: service_healthy
+        # SSH init provides keys required before the master HTTP healthcheck can pass.
+        condition: service_started
       worker1:
         condition: service_healthy
       worker2:

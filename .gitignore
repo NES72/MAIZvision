@@ -22,6 +22,10 @@ build/
 
 # --- Dataset completo (no versionar imágenes ni etiquetas) ---
 dataset/*
+!dataset/leaf_detector/
+dataset/leaf_detector/*
+!dataset/leaf_detector/README.md
+!dataset/leaf_detector/data.yaml
 !dataset/README.md
 !dataset/.gitkeep
 !dataset/train/

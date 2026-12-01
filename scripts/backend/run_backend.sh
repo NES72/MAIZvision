@@ -33,7 +33,7 @@ log "material SSH disponible"
 # --- 2. Compilacion solo si el codigo es mas nuevo que los binarios preparados -
 STAGED_BACKEND="$STAGE/bin/maizvision_backend"
 needs_build=1
-if [[ -x "$STAGED_BACKEND" ]]; then
+if [[ -x "$STAGED_BACKEND" && -x "$BUILD_DIR/maizvision_backend" ]]; then
     if find "$REPO/src" "$REPO/CMakeLists.txt" "$REPO/tests" -newer "$STAGED_BACKEND" -print -quit 2>/dev/null | grep -q .; then
         needs_build=1
         log "el codigo cambio respecto a lo preparado: recompilando"

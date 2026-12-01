@@ -27,7 +27,14 @@ struct FrameHeader {
 };
 
 // Cabecera de un tensor (Worker1 -> Worker2).
+struct StageTrace {
+    float detectorScore=-1, maizeScore=-1, contextScore=-1, diseaseScore=-1;
+    double detectorMs=0, binaryMs=0;
+};
 struct TensorHeader {
+    StageTrace trace;
+    double worker1Start = 0, worker1Ms = 0;
+    int bbox[4] = {};
     std::int32_t frameId = 0;
     std::int32_t channels = 3;
     std::int32_t height = 224;
@@ -36,6 +43,9 @@ struct TensorHeader {
 
 // Resultado (Worker2 -> Master), incluyendo rechazos reenviados por Worker2.
 struct ResultHeader {
+    StageTrace trace;
+    double worker1Start = 0, worker2Start = 0;
+    int bbox[4] = {};
     std::int32_t frameId = 0;
     std::int32_t valid = 0;        // 1 = diagnostico valido
     char reason[64] = {};

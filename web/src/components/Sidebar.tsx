@@ -76,12 +76,12 @@ export function Sidebar({ currentView, onNavigate, open, onClose, health }: Side
                 className={`status-dot ${backendOnline ? "status-dot--ready" : "status-dot--pending"}`}
                 aria-hidden="true"
               />
-              <strong>{backendOnline ? "Backend conectado" : "Backend no conectado"}</strong>
+              <strong>{backendOnline ? "API principal conectada" : "API principal sin conexión"}</strong>
             </div>
             <p>
               {backendOnline
                 ? `Motor C++ disponible con ${health?.model.available ? "el modelo" : "sin modelo"} cargado.`
-                : "La interfaz está lista. La API HTTP se integrará en la siguiente fase."}
+                : "Comprueba que el contenedor master esté activo."}
             </p>
             <span className="connection-phase">Fase 27 · Backend HTTP</span>
           </div>

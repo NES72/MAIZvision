@@ -67,7 +67,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: "camara",
     label: "Cámara",
     icon: "camera",
-    description: "Captura visual en tiempo real.",
+    description: "Análisis de hojas con vídeo en directo.",
   },
   {
     id: "resultados",
@@ -110,9 +110,9 @@ export const MODULE_ITEMS: ModuleItem[] = [
   },
   {
     ...NAV_ITEMS[2],
-    eyebrow: "Captura",
-    status: "Integración pendiente",
-    tone: "pending",
+    eyebrow: "Vídeo en directo",
+    status: "Análisis automático",
+    tone: "neutral",
   },
   {
     ...NAV_ITEMS[3],

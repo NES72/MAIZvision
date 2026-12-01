@@ -1,5 +1,13 @@
 # MaízVision
 
+**Cámara actual:** [arranque del piloto entrenado con las nuevas hojas y resultados comparativos](docs/pipeline/nuevas-hojas-76.md).
+
+**Demostración de cámara con tres modelos:** [arranque en Windows, pesos y resultados experimentales](docs/pipeline/piloto-yolo.md). El modo Vite `pilot` conecta la cámara al pipeline MPI en `127.0.0.1:8011`.
+
+**Preparación del detector:** [cola de revisión visual y entrenamiento](dataset/leaf_detector/README.md). La cámara exige confirmación de una ROI de hoja verificada para mostrar enfermedad. El launcher MPI estricto permite comprobar el rechazo incluso sin pesos YOLO.
+
+**Cámara y pipeline MPI:** [arquitectura probada, mediciones y limitaciones](docs/pipeline/auditoria-vivo.md). El backend académico escucha en 8000. Cuando haya un detector de hoja validado, iniciar el clúster con `docker compose up -d`, compilar el pipeline y ejecutar `docker compose exec -u mpiuser master bash /workspace/maizvision/scripts/backend/run_camera_pipeline.sh`. Para conectar la cámara al pipeline, definir `VITE_CAMERA_API_URL=http://localhost:8011` antes de iniciar Vite. Sin esa configuración, la cámara conserva el backend existente. [Preparación de datos YOLO](dataset/leaf_detector/README.md).
+
 Sistema de visión artificial en tiempo real para la detección de posibles enfermedades en hojas de maíz mediante procesamiento paralelo y distribuido.
 
 **Asignatura:** Sistemas Paralelos y Distribuidos

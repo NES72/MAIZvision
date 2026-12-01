@@ -271,14 +271,15 @@ export default function App() {
   );
 
   const runCameraAnalysis = useCallback(
-    async (file: File, filename: string, signal?: AbortSignal): Promise<AnalysisResponse> => {
+    async (file: File, _filename: string, signal?: AbortSignal): Promise<AnalysisResponse> => {
       if (analysisStatus === "running") {
         throw new Error("Ya hay un análisis en curso.");
       }
       setAnalysisStatus("running");
       setAnalysisError(null);
       try {
-        const result = await analyzeAndRecord(file, "camera", filename, signal);
+        // Live results belong to the current frame, not to the saved-image workflow.
+        const result = await requestAnalysis(import.meta.env.VITE_CAMERA_API_URL || settings.apiBaseUrl, file, "sequential", signal, true);
         return result;
       } catch (error) {
         setAnalysisStatus("error");
@@ -290,7 +291,7 @@ export default function App() {
         setAnalysisStatus("idle");
       }
     },
-    [analysisStatus, analyzeAndRecord],
+    [analysisStatus, settings.apiBaseUrl],
   );
 
   const saveSettings = useCallback((next: AppSettings) => {
@@ -331,12 +332,7 @@ export default function App() {
       case "camara":
         return (
           <CamaraPage
-            analysisError={analysisError}
-            analysisStatus={analysisStatus}
-            modality={modality}
-            onAnalyze={(file, source, filename) => runAnalysis(file, source, filename, { navigate: false })}
-            onModalityChange={setModality}
-            onRunCameraAnalysis={(file, filename) => runCameraAnalysis(file, filename)}
+            onRunCameraAnalysis={runCameraAnalysis}
           />
         );
       case "resultados":

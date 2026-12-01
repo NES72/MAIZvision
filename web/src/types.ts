@@ -51,6 +51,7 @@ export interface ClassProbability {
 }
 
 export interface AnalysisResponse {
+  bbox?: [number, number, number, number] | null;
   valid: boolean;
   reason: string;
   classId: number;

@@ -1,5 +1,7 @@
 # Arquitectura del pipeline en tiempo real — MaízVision
 
+**Nota de versión:** las secciones siguientes describen el prototipo F4 histórico. La arquitectura vigente (cámara continua, propietario único de MPI, dos fotogramas en vuelo, ROI y abstención) está en [auditoría de ejecución](auditoria-vivo.md). La cámara no detiene el stream al recibir un diagnóstico.
+
 ## 1. Visión general
 
 El pipeline distribuido (fase F4) convierte MaízVision en un sistema de procesamiento continuo de fotogramas de cámara. Tres contenedores participan, cada uno con una responsabilidad distinta, comunicándose por MPI (OpenMPI 4.1.6) sobre la red interna `maizvision_net`.

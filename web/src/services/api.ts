@@ -8,6 +8,8 @@ export interface HealthCheckResult {
 }
 
 interface AnalysisPayload {
+  leaf_roi_verified?: boolean;
+  bbox?: [number, number, number, number] | null;
   valid?: boolean;
   reason?: string;
   class_id: number;
@@ -41,12 +43,13 @@ interface HealthPayload {
 }
 
 const mapAnalysis = (payload: AnalysisPayload): AnalysisResponse => ({
+  bbox: payload.bbox ?? null,
   valid: payload.valid ?? true,
   reason: payload.reason ?? "ok",
   classId: payload.class_id,
   className: payload.class_name,
   confidence: payload.confidence,
-  probabilities: payload.probabilities.map<ClassProbability>((probability) => ({
+  probabilities: (payload.valid === false ? [] : payload.probabilities).map<ClassProbability>((probability) => ({
     className: probability.class_name,
     probability: probability.probability,
   })),
@@ -170,6 +173,7 @@ export async function requestAnalysis(
   file: File,
   mode: ModalityId,
   signal?: AbortSignal,
+  requireLeafRoi = false,
 ): Promise<AnalysisResponse> {
   const form = new FormData();
   form.append("image", file, file.name);
@@ -185,7 +189,11 @@ export async function requestAnalysis(
     if (!response.ok) {
       throw new Error(await parseErrorMessage(response));
     }
-    return mapAnalysis((await response.json()) as AnalysisPayload);
+    const payload = (await response.json()) as AnalysisPayload;
+    if (requireLeafRoi && payload.valid !== false && !(payload.leaf_roi_verified === true && payload.bbox?.length === 4)) {
+      return mapAnalysis({...payload, valid:false, reason:'detector_unavailable', bbox:null, class_id:-1, class_name:'', confidence:0, probabilities:[]});
+    }
+    return mapAnalysis(payload);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("El análisis excedió el tiempo de espera del cliente.");

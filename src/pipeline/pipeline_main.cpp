@@ -24,13 +24,15 @@
 #include "inference/onnx_classifier.hpp"
 #include "pipeline/quality_gate.hpp"
 #include "pipeline/ring.hpp"
+#include "pipeline/dispatcher.hpp"
+#include "pipeline/leaf_detector.hpp"
 #include "vision/image_preprocessor.hpp"
 
 using namespace maizvision;
 using namespace maizvision::backend;
 using namespace maizvision::pipeline;
 
-std::mutex g_mpiMutex;
+double clockMs() { return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 // Metricas del pipeline (F6).
 std::atomic<long long> g_totalFrames{0};
@@ -86,18 +88,27 @@ int environmentNumber(const std::string& name, int fallback) {
 
 // Worker1 loop.
 void runWorker1() {
+    std::unique_ptr<LeafDetector> detector;
+    std::unique_ptr<OnnxClassifier> binary;
+    try { binary=std::make_unique<OnnxClassifier>(environmentValue("MAIZVISION_LEAF_GATE","/cluster/fase27/leaf_gate/leaf_gate.onnx"),1,2,std::vector<std::string>{"HOJA_MAIZ","NO_HOJA_MAIZ"}); }
+    catch(const std::exception& e) { std::cerr << "[worker1] " << e.what() << std::endl; }
+    try { detector=std::make_unique<LeafDetector>(environmentValue("MAIZVISION_DETECTOR","/cluster/fase27/leaf_detector.onnx")); }
+    catch(const std::exception& e) { std::cerr << "[worker1] " << e.what() << std::endl; }
+    const bool benchmarkOnly=environmentValue("MAIZVISION_FULL_FRAME_BENCHMARK","0")=="1";
+    const bool contextCheck=environmentValue("MAIZVISION_CONTEXT_CHECK","0")=="1";
+    const float minScore=std::stof(environmentValue("MAIZVISION_DETECTOR_SCORE","0.25"));
     while (true) {
         FrameHeader frame{};
         std::vector<std::uint8_t> jpeg;
         if (!recvFrame(0, frame, jpeg)) break;
         if (frame.frameId < 0) {
-            FrameHeader sh{}; sh.frameId = -1;
-            MPI_Send(&sh, sizeof(FrameHeader), MPI_BYTE, 2, kTagFrame, MPI_COMM_WORLD);
+            TensorHeader end{}; end.frameId=-1; end.channels=0; sendTensor(2,end,{});
             break;
         }
 
         const auto t0 = std::chrono::steady_clock::now();
         ResultHeader rh{};
+        rh.worker1Start = clockMs();
         rh.frameId = frame.frameId;
         rh.valid = 0;
         std::strncpy(rh.reason, "decode_error", 63);
@@ -105,8 +116,7 @@ void runWorker1() {
 
         cv::Mat rgb;
         try {
-            std::vector<uchar> buffer(jpeg.begin(), jpeg.end());
-            const cv::Mat bgr = cv::imdecode(buffer, cv::IMREAD_COLOR | cv::IMREAD_IGNORE_ORIENTATION);
+            const cv::Mat bgr = cv::imdecode(jpeg, cv::IMREAD_COLOR | cv::IMREAD_IGNORE_ORIENTATION);
             if (bgr.empty()) throw std::runtime_error("decode failed");
             cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
         } catch (...) {
@@ -127,8 +137,32 @@ void runWorker1() {
         }
 
         ImageTensor tensor;
+        cv::Rect roi(0,0,rgb.cols,rgb.rows);
         try {
-            tensor = preprocessRgb(rgb, PreprocessConfig{});
+            std::string rejection;
+            if (detector) {
+                auto start=clockMs(); auto box=detector->detect(rgb,minScore,rh.trace.detectorScore);
+                rh.trace.detectorMs=clockMs()-start;
+                if (box) {roi=*box; rh.bbox[0]=roi.x;rh.bbox[1]=roi.y;rh.bbox[2]=roi.width;rh.bbox[3]=roi.height;} else rejection="detector_no_leaf";
+            } else if (!benchmarkOnly) rejection="detector_unavailable";
+            if (rejection.empty()) {
+                tensor = preprocessRgb(rgb(roi), PreprocessConfig{});
+                if (!binary) rejection="validation_unavailable";
+                else {
+                    auto start=clockMs(); auto pred=binary->predict(tensor); rh.trace.maizeScore=pred.probabilities.at(0);
+                    if (pred.classId!=0) rejection="not_maize";
+                    else if(contextCheck && detector && roi!=cv::Rect(0,0,rgb.cols,rgb.rows)) {
+                        auto context=binary->predict(preprocessRgb(rgb,PreprocessConfig{}));
+                        rh.trace.contextScore=context.probabilities.at(0);
+                        if(context.classId!=0) rejection="context_uncertain";
+                    }
+                    rh.trace.binaryMs=clockMs()-start;
+                }
+            }
+            if (!rejection.empty()) {
+                std::strncpy(rh.reason,rejection.c_str(),63); rh.stageMs[0]=clockMs()-rh.worker1Start;
+                sendResult(0,rh); continue;
+            }
         } catch (...) {
             const auto t1 = std::chrono::steady_clock::now();
             rh.valid = 0;
@@ -138,8 +172,10 @@ void runWorker1() {
             continue;
         }
 
-        const auto t1 = std::chrono::steady_clock::now();
         TensorHeader th{};
+        th.trace=rh.trace;
+        th.worker1Start=rh.worker1Start; th.worker1Ms=clockMs()-rh.worker1Start;
+        if (detector) { th.bbox[0]=roi.x; th.bbox[1]=roi.y; th.bbox[2]=roi.width; th.bbox[3]=roi.height; }
         th.frameId = frame.frameId;
         th.channels = tensor.channels;
         th.height = tensor.height;
@@ -151,6 +187,7 @@ void runWorker1() {
 void runWorker2(const std::string& modelPath) {
     std::vector<std::string> classNames(maizvision::kModelClassNames.begin(), maizvision::kModelClassNames.end());
     OnnxClassifier classifier(modelPath, 1, maizvision::kModelNumClasses, classNames);
+    const float minConfidence=std::stof(environmentValue("MAIZVISION_DISEASE_CONFIDENCE","0.5"));
     while (true) {
         TensorHeader th{};
         std::vector<float> values;
@@ -160,6 +197,9 @@ void runWorker2(const std::string& modelPath) {
         const auto t0 = std::chrono::steady_clock::now();
         ResultHeader rh{};
         rh.frameId = th.frameId;
+        rh.trace=th.trace;
+        rh.worker1Start=th.worker1Start; rh.stageMs[0]=th.worker1Ms; rh.worker2Start=clockMs();
+        std::copy_n(th.bbox,4,rh.bbox);
 
         if (th.channels == 0) {
             rh.valid = 0;
@@ -176,10 +216,14 @@ void runWorker2(const std::string& modelPath) {
         tensor.channels = th.channels;
         tensor.height = th.height;
         tensor.width = th.width;
-        tensor.values = values;
+        tensor.values = std::move(values);
 
         try {
             Prediction pred = classifier.predict(tensor);
+            rh.trace.diseaseScore=pred.confidence;
+            if (!(pred.confidence>=minConfidence)) {
+                std::strncpy(rh.reason,"uncertain",63); rh.stageMs[1]=clockMs()-rh.worker2Start; sendResult(0,rh); continue;
+            }
             rh.valid = 1;
             std::strncpy(rh.reason, "ok", 63);
             std::strncpy(rh.className, pred.className.c_str(), 63);
@@ -201,11 +245,13 @@ void runWorker2(const std::string& modelPath) {
 
 int main(int argc, char** argv) {
     int provided = 0;
-    MPI_Init_thread(&argc, &argv, MPI_THREAD_MULTIPLE, &provided);
+    MPI_Init_thread(&argc, &argv, MPI_THREAD_SERIALIZED, &provided);
 
     int rank = 0, size = 0;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
+    if (provided<MPI_THREAD_SERIALIZED || size!=3) { std::cerr << "Pipeline requires 3 ranks and MPI_THREAD_SERIALIZED\n"; MPI_Abort(MPI_COMM_WORLD,1); }
+    cv::setNumThreads(1);
 
     std::string modelPath = "/cluster/fase27/model.onnx";
     for (int i = 1; i < argc; ++i) {
@@ -241,14 +287,19 @@ int main(int argc, char** argv) {
 
     std::cout << "[pipeline] master ready, ranks=" << size << std::endl;
 
-    int frameCounter = 0;
-    int droppedFrames = 0;
+    std::atomic<int> frameCounter{0};
+    Dispatcher dispatcher;
 
     HttpServer server(bindAddress, port, maxBodyBytes,
-        [&config, &frameCounter, &droppedFrames, size]
+        [&config, &frameCounter, &dispatcher, size]
         (const HttpRequest& request) -> HttpResponse {
             HttpResponse response;
             const std::string origin = request.header("origin");
+            std::istringstream allowed(environmentValue("MAIZVISION_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"));
+            for (std::string value; std::getline(allowed,value,',');) if (!origin.empty() && value==origin) {
+                response.extraHeaders.emplace_back("Access-Control-Allow-Origin",origin);
+                response.extraHeaders.emplace_back("Vary","Origin"); break;
+            }
             response.extraHeaders.emplace_back("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
             response.extraHeaders.emplace_back("Access-Control-Allow-Headers", "Content-Type");
 
@@ -278,7 +329,7 @@ int main(int argc, char** argv) {
                   << ",\"frames_total\":" << g_totalFrames.load()
                   << ",\"frames_accepted\":" << g_acceptedFrames.load()
                   << ",\"frames_rejected\":" << g_rejectedFrames.load()
-                  << ",\"frames_dropped\":" << g_droppedFrames.load()
+                  << ",\"frames_dropped\":" << dispatcher.dropped.load()
                   << ",\"fps\":" << std::setprecision(2) << (elapsed > 0 ? (double)g_totalFrames.load() / elapsed : 0.0)
                   << ",\"latency_ms\":{\"avg\":" << std::setprecision(3) << avgWall
                   << ",\"min\":" << minWall
@@ -293,7 +344,7 @@ int main(int argc, char** argv) {
                 std::ostringstream h;
                 h << "{\"status\":\"ok\",\"service\":\"maizvision-pipeline\","
                   << "\"mpi\":{\"ranks\":" << size << "},"
-                  << "\"dropped_frames\":" << droppedFrames << "}";
+                   << "\"dropped_frames\":" << dispatcher.dropped.load() << "}";
                 response.body = h.str();
                 return response;
             }
@@ -334,32 +385,20 @@ int main(int argc, char** argv) {
 
                 std::vector<std::uint8_t> jpeg(imagePart->data.begin(), imagePart->data.end());
 
-                std::lock_guard<std::mutex> lock(g_mpiMutex);
-                sendFrame(1, fh, jpeg);
-
+                const double started=clockMs();
                 ResultHeader result{};
-                MPI_Status status;
-                int got = 0;
                 auto deadline = std::chrono::steady_clock::now() +
                     std::chrono::seconds(config.timeoutSeconds);
-                while (true) {
-                    int flag = 0;
-                    MPI_Iprobe(MPI_ANY_SOURCE, kTagResult, MPI_COMM_WORLD, &flag, &status);
-                    if (flag) {
-                        MPI_Recv(&result, sizeof(ResultHeader), MPI_BYTE, status.MPI_SOURCE,
-                                 kTagResult, MPI_COMM_WORLD, &status);
-                        if (result.frameId == frameId) { got = 1; }
-                        break;
-                    }
-                    if (std::chrono::steady_clock::now() > deadline) break;
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                }
-
-                if (!got) {
+                auto reply=dispatcher.submit(fh,std::move(jpeg),deadline);
+                if (reply.wait_until(deadline)!=std::future_status::ready) {
                     response.status = 504;
                     response.body = "{\"error\":\"Timeout esperando resultado del pipeline\"}";
                     return response;
                 }
+                try { result=reply.get(); } catch(const std::exception&) {
+                    response.status=429; response.body="{\"error\":\"Fotograma descartado\"}"; return response;
+                }
+                const double wall=clockMs()-started;
 
                 // Registrar metricas (F6).
                 g_totalFrames.fetch_add(1);
@@ -367,7 +406,7 @@ int main(int argc, char** argv) {
                 else g_rejectedFrames.fetch_add(1);
                 {
                     std::lock_guard<std::mutex> tlock(g_timingMutex);
-                    double w = result.stageMs[1] > 0 ? result.stageMs[1] : 0.0;
+                    double w = wall;
                     g_totalWallMs += w;
                     if (w < g_minWallMs) g_minWallMs = w;
                     if (w > g_maxWallMs) g_maxWallMs = w;
@@ -386,8 +425,15 @@ int main(int argc, char** argv) {
                          << ",\"probability\":" << jsonNumber(result.probabilities[i]) << "}";
                 }
                 body << "],\"mode\":\"pipeline\""
+                     << ",\"detector_score\":" << jsonNumber(result.trace.detectorScore) << ",\"detector_ms\":" << jsonNumber(result.trace.detectorMs)
+                     << ",\"maize_score\":" << jsonNumber(result.trace.maizeScore) << ",\"context_maize_score\":" << jsonNumber(result.trace.contextScore)
+                     << ",\"binary_ms\":" << jsonNumber(result.trace.binaryMs) << ",\"disease_score\":" << jsonNumber(result.trace.diseaseScore)
+                     << ",\"leaf_roi_verified\":" << (result.valid && result.bbox[2]>0 && result.bbox[3]>0 ? "true":"false")
                      << ",\"work_ms\":" << jsonNumber(result.stageMs[1])
-                     << ",\"wall_ms\":" << jsonNumber(result.stageMs[1])
+                     << ",\"wall_ms\":" << jsonNumber(wall)
+                     << ",\"frame_id\":" << frameId << ",\"worker1_start_ms\":" << jsonNumber(result.worker1Start)
+                     << ",\"worker1_ms\":" << jsonNumber(result.stageMs[0]) << ",\"worker2_start_ms\":" << jsonNumber(result.worker2Start)
+                     << ",\"bbox\":" << (result.bbox[2] ? ("["+std::to_string(result.bbox[0])+","+std::to_string(result.bbox[1])+","+std::to_string(result.bbox[2])+","+std::to_string(result.bbox[3])+"]") : "null")
                      << ",\"model_load_ms\":0"
                      << ",\"ranks\":" << size
                      << ",\"filename\":" << jsonString(imagePart->filename)
@@ -402,12 +448,14 @@ int main(int argc, char** argv) {
             return response;
         });
 
+    std::thread owner([&]{dispatcher.pump();});
     server.run();
+    dispatcher.stopping=true; owner.join();
 
     // Shutdown: send shutdown to workers.
     FrameHeader sh{}; sh.frameId = -1;
     MPI_Send(&sh, sizeof(FrameHeader), MPI_BYTE, 1, kTagFrame, MPI_COMM_WORLD);
-    MPI_Send(&sh, sizeof(FrameHeader), MPI_BYTE, 2, kTagFrame, MPI_COMM_WORLD);
+    // Worker2 accepts tensors only from Worker1 (which forwards termination).
 
     MPI_Finalize();
     return 0;

@@ -1,23 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MODALITIES } from "../data/catalog";
 import { blobToFile } from "../services/image";
 import { translateClassName } from "../utils";
-import type { AnalysisResponse, AnalysisSource, ModalityId } from "../types";
+import type { AnalysisResponse } from "../types";
 import { Badge } from "../components/Badge";
 import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
 
 interface CamaraPageProps {
-  onAnalyze: (
-    file: File,
-    source: AnalysisSource,
-    filename: string,
-  ) => Promise<void>;
   onRunCameraAnalysis: (file: File, filename: string, signal?: AbortSignal) => Promise<AnalysisResponse>;
-  analysisStatus: "idle" | "running" | "error";
-  analysisError: string | null;
-  modality: ModalityId;
-  onModalityChange: (modality: ModalityId) => void;
 }
 
 type CameraStatus =
@@ -68,21 +58,44 @@ const clockTime = (date: Date | null): string => {
   }).format(date);
 };
 
+// Misma hoja si coincide la clase y la caja se solapa lo suficiente.
+const SAME_TARGET_IOU = 0.45;
+// Tolerancia antes de borrar un resultado cuando la hoja desaparece.
+const LOST_LEAF_MS = 1500;
+const LOST_LEAF_FRAMES = 3;
+// Los rechazos por calidad (desenfoque, luz) toleran algo más.
+const LOW_QUALITY_MS = 3000;
+
+const boxIoU = (
+  a: number[] | null | undefined,
+  b: number[] | null | undefined,
+): number => {
+  if (!a || !b || a.length < 4 || b.length < 4) {
+    return 0;
+  }
+  const x1 = Math.max(a[0], b[0]);
+  const y1 = Math.max(a[1], b[1]);
+  const x2 = Math.min(a[0] + a[2], b[0] + b[2]);
+  const y2 = Math.min(a[1] + a[3], b[1] + b[3]);
+  const intersection = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const union = a[2] * a[3] + b[2] * b[3] - intersection;
+  return union > 0 ? intersection / union : 0;
+};
+
 export function CamaraPage({
-  onAnalyze,
   onRunCameraAnalysis,
-  analysisStatus,
-  analysisError,
-  modality,
-  onModalityChange,
 }: CamaraPageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const cycleTimerRef = useRef<number | null>(null);
   const busyRef = useRef(false);
+  const session = useRef(0);
   const pausedRef = useRef(false);
   const stoppedRef = useRef(true);
   const lastUrlRef = useRef<string | null>(null);
+  const latestRef = useRef<LatestAnalysis | null>(null);
+  const missCountRef = useRef(0);
+  const lastValidAtRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const stopCameraRef = useRef<() => void>(() => {});
 
@@ -90,7 +103,6 @@ export function CamaraPage({
   const [message, setMessage] = useState<string | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState<string>("");
-  const [shot, setShot] = useState<CapturedShot | null>(null);
   const [latest, setLatest] = useState<LatestAnalysis | null>(null);
   const [cycleStatus, setCycleStatus] = useState<CycleStatus>("stopped");
 
@@ -105,6 +117,12 @@ export function CamaraPage({
     too_small: "Hoja muy pequeña. Acerca la cámara.",
     no_leaf: "No se detectó una hoja de maíz. Enfoca una hoja.",
     invalid_image: "Imagen no válida.",
+    detector_no_leaf: "La imagen pasó el control de calidad, pero el detector no localizó una hoja con suficiente confianza.",
+    not_maize: "Hoja localizada. El verificador no la reconoce como maíz.",
+    context_uncertain: "Hoja localizada. La región y la imagen completa no coinciden en la verificación de maíz.",
+    uncertain: "Resultado no concluyente. Acerque y enfoque mejor la hoja.",
+    detector_unavailable: "El detector de hojas no está disponible.",
+    validation_unavailable: "No se pudo verificar si la hoja es de maíz.",
   };
   const [capturedCount, setCapturedCount] = useState(0);
   const [rejectedCount, setRejectedCount] = useState(0);
@@ -132,6 +150,9 @@ export function CamaraPage({
 
   useEffect(
     () => () => {
+      ++session.current;
+      stoppedRef.current = true;
+      abortControllerRef.current?.abort();
       clearCycleTimer();
       stopTracks();
     },
@@ -203,29 +224,24 @@ export function CamaraPage({
     }
   }, []);
 
+  const clearLatest = useCallback(() => {
+    releaseUrl(lastUrlRef.current);
+    lastUrlRef.current = null;
+    latestRef.current = null;
+    setLatest(null);
+  }, [releaseUrl]);
+
   const analyzeCapture = useCallback(
     async (captured: CapturedShot) => {
       busyRef.current = true;
+      const generation = session.current;
       setCycleStatus("analyzing");
-      setAutoError(null);
       try {
         const controller = new AbortController();
         abortControllerRef.current = controller;
         const result = await onRunCameraAnalysis(captured.file, captured.file.name, controller.signal);
-        setLatest((current) => {
-          if (current) {
-            releaseUrl(current.url);
-          }
-          return { result, url: captured.url, finishedAt: new Date().toISOString() };
-        });
-        lastUrlRef.current = captured.url;
+        if (generation !== session.current || controller.signal.aborted) { releaseUrl(captured.url); return; }
         setLastAnalysisAt(new Date());
-        setCapturedCount((value) => value + 1);
-        if (!result.valid) {
-          setAutoError(REJECTION_REASONS[result.reason] ?? `Rechazado: ${result.reason}`);
-        } else {
-          setAutoError(null);
-        }
         const now = Date.now();
         fpsWindowRef.current = [...fpsWindowRef.current, now].slice(-6);
         if (fpsWindowRef.current.length >= 2) {
@@ -237,27 +253,66 @@ export function CamaraPage({
           setFps(avg > 0 ? 1000 / avg : 0);
         }
         if (result.valid) {
-          setAutoError(null);
-          setMessage(
-            `Diagnóstico: ${translateClassName(result.className)} (${(result.confidence * 100).toFixed(2)} %). Capturando...`,
-          );
+          missCountRef.current = 0;
+          lastValidAtRef.current = now;
+          setCapturedCount((value) => value + 1);
+          const shown = latestRef.current;
+          const sameTarget =
+            shown !== null &&
+            shown.result.className === result.className &&
+            boxIoU(shown.result.bbox, result.bbox) >= SAME_TARGET_IOU;
+          if (sameTarget) {
+            // Misma hoja: se conserva el resultado sin parpadeo.
+            releaseUrl(captured.url);
+          } else {
+            const previousUrl = lastUrlRef.current;
+            const next = { result, url: captured.url, finishedAt: new Date().toISOString() };
+            lastUrlRef.current = captured.url;
+            latestRef.current = next;
+            setLatest(next);
+            setAutoError(null);
+            setMessage(
+              `Diagnóstico: ${translateClassName(result.className)} (${(result.confidence * 100).toFixed(2)} %). El análisis en vivo continúa.`,
+            );
+            releaseUrl(previousUrl);
+          }
         } else {
-          setAutoError(REJECTION_REASONS[result.reason] ?? `Rechazado: ${result.reason}`);
+          missCountRef.current += 1;
+          releaseUrl(captured.url);
+          setRejectedCount((value) => value + 1);
+          if (latestRef.current) {
+            const msSinceValid = now - lastValidAtRef.current;
+            const noLeaf = ["detector_no_leaf", "no_leaf", "not_maize", "too_small"].includes(result.reason);
+            const limit = noLeaf ? LOST_LEAF_MS : LOW_QUALITY_MS;
+            if (missCountRef.current >= LOST_LEAF_FRAMES || msSinceValid >= limit) {
+              clearLatest();
+              setMessage(null);
+              setAutoError(
+                REJECTION_REASONS[result.reason] ??
+                  "Sin hoja enfocada. Enfoca una hoja de maíz para ver el diagnóstico.",
+              );
+            }
+          }
         }
       } catch (error) {
+        if (generation !== session.current) { releaseUrl(captured.url); return; }
+        missCountRef.current += 1;
+        releaseUrl(captured.url);
+        setRejectedCount((value) => value + 1);
+        if (latestRef.current && Date.now() - lastValidAtRef.current >= LOW_QUALITY_MS) {
+          clearLatest();
+        }
         setAutoError(
           error instanceof Error ? error.message : "No se pudo completar el análisis.",
         );
-        releaseUrl(captured.url);
-        setRejectedCount((value) => value + 1);
       } finally {
-        busyRef.current = false;
-        if (!stoppedRef.current) {
+        if (generation === session.current) busyRef.current = false;
+        if (generation === session.current && !stoppedRef.current) {
           setCycleStatus(pausedRef.current ? "paused" : "waiting");
         }
       }
     },
-    [onRunCameraAnalysis, releaseUrl],
+    [clearLatest, onRunCameraAnalysis, releaseUrl],
   );
 
   const cycleTickRef = useRef<() => Promise<void>>(async () => {});
@@ -277,14 +332,16 @@ export function CamaraPage({
       scheduleNextTick();
       return;
     }
+    const generation = session.current;
     const captured = await captureFrame();
+    if (session.current !== generation) { releaseUrl(captured?.url ?? null); return; }
     if (!captured) {
       scheduleNextTick();
       return;
     }
     setLastCaptureAt(new Date());
     await analyzeCapture(captured);
-    if (!stoppedRef.current && !pausedRef.current) {
+    if (generation === session.current && !stoppedRef.current && !pausedRef.current) {
       scheduleNextTick();
     }
   }, [analyzeCapture, captureFrame, scheduleNextTick]);
@@ -312,6 +369,7 @@ export function CamaraPage({
       }
 
       setStatus("requesting");
+      const generation=++session.current;
       setMessage("Solicitando permiso de cámara...");
 
       try {
@@ -332,6 +390,7 @@ export function CamaraPage({
               },
         };
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (session.current !== generation) { stream.getTracks().forEach(track => track.stop()); return; }
         stopTracks();
         streamRef.current = stream;
         if (videoRef.current) {
@@ -339,6 +398,7 @@ export function CamaraPage({
           await videoRef.current.play().catch(() => undefined);
         }
         const available = await navigator.mediaDevices.enumerateDevices();
+        if (session.current !== generation) return;
         const cameras = available.filter((device) => device.kind === "videoinput");
         setDevices(cameras);
         const activeTrack = stream.getVideoTracks()[0];
@@ -346,14 +406,13 @@ export function CamaraPage({
         setStatus("active");
         stoppedRef.current = false;
         pausedRef.current = false;
+        missCountRef.current = 0;
+        lastValidAtRef.current = Date.now();
         setCycleStatus("waiting");
-        setMessage(
-          cameras.length > 1
-            ? "Cámara activa. Las capturas automáticas ya están en marcha."
-            : "Cámara activa. Las capturas automáticas ya están en marcha.",
-        );
+        setMessage("Cámara activa. Enfoca una hoja para analizarla en vivo.");
         startCycleTimer();
       } catch (error) {
+        if (session.current !== generation) return;
         stopTracks();
         const name = error instanceof DOMException ? error.name : "";
         if (name === "NotAllowedError" || name === "PermissionDeniedError") {
@@ -383,18 +442,25 @@ export function CamaraPage({
   );
 
   const pauseCycle = useCallback(() => {
+    ++session.current;
+    abortControllerRef.current?.abort(); busyRef.current = false;
+    clearCycleTimer(); setAutoError(null);
     pausedRef.current = true;
     setCycleStatus("paused");
     setMessage("Análisis automáticos pausados. La cámara sigue mostrando vídeo.");
-  }, []);
+  }, [clearCycleTimer]);
 
   const resumeCycle = useCallback(() => {
     pausedRef.current = false;
     setCycleStatus(busyRef.current ? "analyzing" : "waiting");
     setMessage("Análisis automáticos reanudados.");
-  }, []);
+    scheduleNextTick();
+  }, [scheduleNextTick]);
 
   const stopCamera = useCallback(() => {
+    ++session.current; setLatest(null); setAutoError(null); setFps(0); fpsWindowRef.current=[];
+    releaseUrl(lastUrlRef.current); lastUrlRef.current = null;
+    latestRef.current = null; missCountRef.current = 0;
     stoppedRef.current = true;
     pausedRef.current = false;
     busyRef.current = false;
@@ -405,7 +471,7 @@ export function CamaraPage({
     setStatus("idle");
     setCycleStatus("stopped");
     setMessage("Cámara detenida y pistas liberadas.");
-  }, [clearCycleTimer, stopTracks]);
+  }, [clearCycleTimer, releaseUrl, stopTracks]);
   useEffect(() => {
     stopCameraRef.current = stopCamera;
   }, [stopCamera]);
@@ -413,45 +479,21 @@ export function CamaraPage({
 
   const switchCamera = useCallback(
     async (nextDeviceId: string) => {
-      setDeviceId(nextDeviceId);
+      stopCamera(); setDeviceId(nextDeviceId);
       await startCamera(nextDeviceId);
     },
-    [startCamera],
+    [startCamera, stopCamera],
   );
 
 
 
-  const captureManual = useCallback(async () => {
-    const captured = await captureFrame();
-    if (!captured) {
-      setMessage("La cámara todavía no está entregando imagen. Repite la captura.");
-      return;
-    }
-    setShot((current) => {
-      if (current) {
-        releaseUrl(current.url);
-      }
-      return captured;
-    });
-    setMessage("Fotografía capturada. Puedes analizarla o repetir la captura.");
-  }, [captureFrame, releaseUrl]);
-
-  const analyzeManual = useCallback(async () => {
-    if (!shot) {
-      return;
-    }
-    await onAnalyze(shot.file, "camera", shot.file.name);
-  }, [onAnalyze, shot]);
-
   const cameraActive = status === "active";
-  const busy = analysisStatus === "running";
 
   const cycleLabel = (() => {
     switch (cycleStatus) {
       case "analyzing":
-        return "Analizando";
       case "waiting":
-        return "Esperando siguiente captura";
+        return "Cámara en vivo";
       case "paused":
         return "Pausado";
       default:
@@ -467,16 +509,17 @@ export function CamaraPage({
             {cameraActive ? cycleLabel : "Cámara desactivada"}
           </Badge>
         }
-        description="Captura periódica de imágenes con la cámara del equipo, analizadas por el motor de clasificación."
-        eyebrow="Módulo de captura"
+        description="Activa la cámara y enfoca una hoja. El análisis se actualiza automáticamente mientras el vídeo está en directo."
+        eyebrow="Análisis en vivo"
         title="Cámara"
       />
 
       <div className="split-section split-section--wide">
         <section className="card card--flush">
           <div className="camera-viewport">
-            <div className="camera-frame">
+            <div className="camera-frame" style={{height: 'auto', aspectRatio: '4 / 3', overflow: 'hidden'}}>
               <video className="camera-video" muted playsInline ref={videoRef} />
+              {latest?.result.bbox && <svg aria-label="Hoja detectada en el último fotograma" viewBox="0 0 640 480" style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}}><rect x={latest.result.bbox[0]} y={latest.result.bbox[1]} width={latest.result.bbox[2]} height={latest.result.bbox[3]} fill="none" stroke="#5dff87" strokeWidth="3" /></svg>}
               {!cameraActive && (
                 <div className="camera-overlay">
                   <span className="camera-placeholder-icon">
@@ -492,7 +535,7 @@ export function CamaraPage({
               {latest && cameraActive && (
                 <span className="camera-shot-tag">
                   <Icon name="check" size={13} />
-                  Última captura analizada
+                  Fotograma analizado
                 </span>
               )}
               <span className="camera-corner camera-corner--tl" />
@@ -550,7 +593,7 @@ export function CamaraPage({
                 <span className="camera-meta-value">{fps > 0 ? fps.toFixed(2) : "—"} fps</span>
               </div>
               <div className="camera-meta">
-                <span className="camera-meta-label">Capturas válidas</span>
+                <span className="camera-meta-label">Fotogramas válidos</span>
                 <span className="camera-meta-value">{capturedCount}</span>
               </div>
               <div className="camera-meta">
@@ -558,7 +601,7 @@ export function CamaraPage({
                 <span className="camera-meta-value">{rejectedCount}</span>
               </div>
               <div className="camera-meta">
-                <span className="camera-meta-label">Última captura</span>
+                <span className="camera-meta-label">Último fotograma</span>
                 <span className="camera-meta-value">{clockTime(lastCaptureAt)}</span>
               </div>
               <div className="camera-meta">
@@ -601,7 +644,7 @@ export function CamaraPage({
             {autoError && (
               <div className="note note--error" role="alert">
                 <Icon name="info" size={16} />
-                <span>Último análisis automático: {autoError}</span>
+                <span>{autoError}</span>
               </div>
             )}
           </div>
@@ -668,74 +711,15 @@ export function CamaraPage({
               <span className="empty-state-icon">
                 <Icon name="activity" size={22} />
               </span>
-              <h3>Sin análisis automático todavía</h3>
+              <h3>{cameraActive ? 'Sin hoja enfocada' : 'Sin diagnóstico actual'}</h3>
               <p>
-Activa la cámara: se capturará una imagen cada 500 ms como máximo y se enviará al backend.
-                enviará al motor de clasificación.
+                {cameraActive
+                  ? 'Enfoca una sola hoja de maíz. El resultado se mantiene mientras la hoja siga en el encuadre.'
+                  : 'Activa la cámara y enfoca una hoja para analizarla en vivo.'}
               </p>
             </div>
           )}
 
-          <div className="card-heading card-heading--spaced">
-            <div>
-              <p className="eyebrow">Modalidad</p>
-              <h3>Procesamiento</h3>
-            </div>
-          </div>
-          <div className="modality-list" role="radiogroup" aria-label="Modalidad de procesamiento">
-            {MODALITIES.map((option) => (
-              <button
-                aria-checked={modality === option.id}
-                className={`modality-option${modality === option.id ? " is-selected" : ""}`}
-                key={option.id}
-                onClick={() => onModalityChange(option.id)}
-                role="radio"
-                type="button"
-              >
-                <span className="modality-radio" aria-hidden="true" />
-                <span className="modality-option-copy">
-                  <strong>{option.name}</strong>
-                  <small>{option.description}</small>
-                </span>
-                <Badge>{option.unitLabel}</Badge>
-              </button>
-            ))}
-          </div>
-
-          {analysisError && (
-            <div className="note note--error" role="alert">
-              <Icon name="info" size={16} />
-              <span>{analysisError}</span>
-            </div>
-          )}
-
-          <div className="camera-capture-actions">
-            <div className="camera-manual-grid">
-              <button
-                className="button button--secondary"
-                disabled={!cameraActive}
-                onClick={() => void captureManual()}
-                type="button"
-              >
-                <Icon name="camera" size={16} />
-                Capturar
-              </button>
-              <button
-                className="button button--primary"
-                disabled={!shot || busy}
-                onClick={() => void analyzeManual()}
-                type="button"
-              >
-                <Icon name="scan" size={16} />
-                Analizar ahora
-              </button>
-            </div>
-            {shot && (
-              <p className="card-hint">
-                Captura manual: {shot.file.name} ({(shot.file.size / 1024).toFixed(1)} KB)
-              </p>
-            )}
-          </div>
         </section>
       </div>
 
@@ -749,9 +733,7 @@ Activa la cámara: se capturará una imagen cada 500 ms como máximo y se enviar
         <div className="note note--info note--block">
           <Icon name="info" size={17} />
           <span>
-            El modelo MobileNetV3 siempre asigna una de sus cinco clases. Si la cámara apunta a
-            una pared, una persona u otro objeto, la clasificación mostrada no será correcta: este
-            módulo clasifica imágenes, no detecta hojas de maíz.
+            Enfoca una sola hoja de maíz. La clasificación automática compara cinco categorías entrenadas y no sustituye una evaluación agronómica.
           </span>
         </div>
         <div className="requirement-grid">
@@ -761,8 +743,7 @@ Activa la cámara: se capturará una imagen cada 500 ms como máximo y se enviar
             </span>
             <strong>Análisis periódico</strong>
             <small>
-              Solo se envía una imagen por ciclo. Si el análisis anterior sigue en curso, esa
-              captura se omite sin acumular solicitudes.
+              La cámara envía un fotograma a la vez. El siguiente se analiza cuando termina la solicitud anterior.
             </small>
           </div>
           <div className="requirement">
@@ -771,7 +752,7 @@ Activa la cámara: se capturará una imagen cada 500 ms como máximo y se enviar
             </span>
             <strong>Vídeo siempre fluido</strong>
             <small>
-              La captura y el envío ocurren en segundo plano; la vista previa no se congela
+              El análisis ocurre en segundo plano; la vista previa no se congela
               mientras el backend procesa.
             </small>
           </div>
