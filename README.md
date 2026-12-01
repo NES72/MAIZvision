@@ -1,8 +1,8 @@
 # MaízVision
 
-**Cámara actual:** [arranque del piloto entrenado con las nuevas hojas y resultados comparativos](docs/pipeline/nuevas-hojas-76.md).
+**Cámara en vivo:** [guía de arranque del pipeline de cámara y evaluación del detector](docs/pipeline/nuevas-hojas-76.md).
 
-**Demostración de cámara con tres modelos:** [arranque en Windows, pesos y resultados experimentales](docs/pipeline/piloto-yolo.md). El modo Vite `pilot` conecta la cámara al pipeline MPI en `127.0.0.1:8011`.
+**Pipeline de visión distribuido:** [arquitectura, despliegue y métricas](docs/pipeline/piloto-yolo.md). El modo Vite `pilot` conecta la cámara al pipeline MPI en `127.0.0.1:8011`.
 
 **Preparación del detector:** [cola de revisión visual y entrenamiento](dataset/leaf_detector/README.md). La cámara exige confirmación de una ROI de hoja verificada para mostrar enfermedad. El launcher MPI estricto permite comprobar el rechazo incluso sin pesos YOLO.
 
