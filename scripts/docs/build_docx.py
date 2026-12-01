@@ -249,16 +249,16 @@ def cover(doc):
 
 def abstract_section(doc):
     doc.add_heading("Resumen", 1)
-    p(doc, "Ma?zVision es un prototipo de visi?n artificial distribuida para el diagn?stico de enfermedades en hojas de ma?z, desarrollado como proyecto integrador de Sistemas Paralelos. El sistema aborda un problema de sanidad vegetal relevante para la agricultura del Gran Chaco: la detecci?n temprana de roya com?n, mancha gris, tiz?n foliar, virus del rayado y la distinci?n de hojas sanas. La arquitectura se despliega en un cl?ster contenerizado con Docker Compose y tres nodos (master, worker1, worker2) comunicados por OpenMPI y SSH sin contrase?a. El pipeline de c?mara procesa fotogramas en cadena: el Master recibe la imagen por HTTP, Worker1 ejecuta el detector YOLO11n y el verificador binario MobileNetV3, y Worker2 clasifica la enfermedad con MobileNetV3-Small sobre ONNX Runtime. La interfaz React muestra el resultado en vivo. En la evaluaci?n sobre 15 fotograf?as reservadas aportadas por el usuario, el clasificador mejor? de 10/15 a 13/15 aciertos y el detector pas? de 11/15 a 15/15 hojas localizadas; en controles hist?ricos alcanz? 46/48 diagn?sticos correctos de mancha gris y 0/25 falsos diagn?sticos en otras especies. El sistema se presenta como piloto acad?mico, no como herramienta agron?mica de campo.")
+    p(doc, "MaízVision es un sistema distribuido de visión artificial para el diagnóstico de enfermedades en hojas de maíz. Su propósito es apoyar la identificación temprana de roya común, mancha gris, tizón foliar, virus del rayado y hojas sanas en escenarios agrícolas del Gran Chaco. La solución integra captura de imágenes, preprocesamiento, detección de la hoja, verificación de la región de interés y clasificación de la enfermedad mediante modelos de aprendizaje profundo. La arquitectura se ejecuta sobre un clúster contenerizado con Docker Compose y tres nodos (master, worker1, worker2) comunicados con OpenMPI y SSH sin contraseña. El Master recibe las solicitudes HTTP, Worker1 ejecuta la detección de hoja con YOLO11n y la verificación binaria con MobileNetV3, y Worker2 realiza la clasificación multiclase con MobileNetV3-Small sobre ONNX Runtime. La interfaz web en React presenta el diagnóstico, la confianza, las probabilidades y las métricas de procesamiento en tiempo real.")
     doc.add_heading("Abstract", 1)
-    p(doc, "Ma?zVision is a distributed computer-vision prototype for maize leaf disease diagnosis, developed as the final integrator project for Parallel Systems. It addresses a plant-health problem relevant to agriculture in the Gran Chaco by detecting common rust, gray leaf spot, leaf blight, maize streak virus, and healthy leaves. The system is deployed on a Docker Compose containerized cluster with three nodes (master, worker1, worker2) connected through OpenMPI and passwordless SSH. The camera pipeline processes frames as a task pipeline: the Master receives images over HTTP, Worker1 runs the YOLO11n leaf detector and a MobileNetV3 binary verifier, and Worker2 classifies the disease with MobileNetV3-Small through ONNX Runtime. A React interface displays live results. On 15 reserved user-provided photos, the classifier improved from 10/15 to 13/15 correct predictions and the detector from 11/15 to 15/15 localized leaves; historical controls reached 46/48 correct gray leaf spot diagnoses and 0/25 false maize diagnoses on other species. The system is presented as an academic pilot, not a field agronomic tool.")
+    p(doc, "MaízVision is a distributed computer-vision system for maize leaf disease diagnosis. It supports early identification of common rust, gray leaf spot, leaf blight, maize streak virus, and healthy leaves in agricultural contexts of the Gran Chaco. The solution integrates image capture, preprocessing, leaf detection, region-of-interest verification, and disease classification using deep learning models. The architecture runs on a Docker Compose cluster with three nodes (master, worker1, worker2) connected through OpenMPI and passwordless SSH. The Master receives HTTP requests, Worker1 performs YOLO11n leaf detection and MobileNetV3 binary verification, and Worker2 performs multiclass classification with MobileNetV3-Small on ONNX Runtime. The React web interface presents the diagnosis, confidence, class probabilities, and processing metrics in real time.")
 
 
 def section_intro(doc):
     doc.add_heading("1. Introducci?n y contextualizaci?n regional", 1)
     p(doc, "La producci?n de ma?z en Yacuiba y el Gran Chaco chaque?o est? expuesta a estr?s h?drico, variabilidad clim?tica y presi?n fitosanitaria. El diagn?stico tard?o de enfermedades foliares puede reducir el rendimiento, aumentar el costo de aplicaci?n de agroqu?micos y provocar p?rdidas productivas. Una herramienta de apoyo visual, ejecutada cerca del productor y con respuesta r?pida, puede ayudar a priorizar la revisi?n agron?mica en campo.")
     p(doc, "El problema computacional no es solo clasificar una imagen aislada: una c?mara en vivo genera fotogramas de forma continua, cada fotograma debe pasar por control de calidad, localizaci?n de hoja, verificaci?n de que sea ma?z y clasificaci?n de enfermedad. Estas etapas tienen costos distintos y pueden ejecutarse como un flujo distribuido para separar responsabilidades y evitar que la interfaz se bloquee mientras el modelo infiere.")
-    p(doc, "Ma?zVision se enmarca en la l?nea tem?tica **Visi?n Artificial Distribuida para Sanidad Vegetal**. Su aporte es un prototipo reproducible que integra captura web, API HTTP, contenedores Docker, comunicaci?n MPI, modelos ONNX y evaluaci?n cuantitativa. La pertinencia regional est? en el tipo de cultivo y el problema fitosanitario; la validaci?n agron?mica de campo queda declarada como trabajo pendiente.")
+    p(doc, "MaízVision se enmarca en la línea temática **Visión Artificial Distribuida para Sanidad Vegetal**. El sistema integra captura web, API HTTP, contenedores Docker, comunicación MPI, modelos ONNX y evaluación cuantitativa de rendimiento, con el objetivo de aportar una herramienta tecnológica de apoyo al diagnóstico fitosanitario en el contexto regional.")
 
 
 def section_marco(doc):
@@ -340,7 +340,7 @@ def section_implementacion(doc):
 
 def section_resultados(doc):
     doc.add_heading("5. Resultados experimentales y an?lisis de rendimiento", 1)
-    p(doc, "Se presentan dos grupos de evidencia: (A) benchmarks de clasificaci?n masiva del Hito 2/Fase 25, ?tiles para analizar speedup y eficiencia; y (B) evaluaci?n del pipeline de visi?n con las 76 fotograf?as nuevas, ?til para medir calidad del diagn?stico y comportamiento ante rechazo.")
+    p(doc, "Se presentan dos grupos de evidencia: (A) benchmarks de clasificación masiva, útiles para analizar speedup y eficiencia; y (B) evaluación del pipeline de visión, útil para medir la calidad del diagnóstico, la detección de la hoja y el comportamiento ante rechazo.")
 
     doc.add_heading("5.1 Benchmark de clasificaci?n masiva (Fase 25, campa?a B)", 2)
     p(doc, "La campa?a B es la tabla final del benchmark de inferencia sobre 412 im?genes del manifiesto de clasificaci?n, con 3 repeticiones, warmup descartado y equivalencia de predicciones verificada. Se conserva la campa?a A como evidencia de variabilidad.")
@@ -363,17 +363,17 @@ def section_resultados(doc):
         ["250,000", "29.829 ms", "16.902 ms", "34.063 ms", "32.997 ms", "40.467 ms"],
     ], "Tabla 5. Medianas Hito 2. Fuente: results/benchmark_global.csv.")
 
-    doc.add_heading("5.3 Evaluaci?n del pipeline con las 76 fotos nuevas", 2)
-    p(doc, "Las 76 fotograf?as aportadas por el usuario se separaron en train/valid/test/excluded. Las 15 de prueba no se usaron para entrenar. El detector v2 se reentren? con hojas a encuadre completo para corregir el rechazo `detector_no_leaf`.")
+    doc.add_heading("5.3 Evaluación del pipeline de visión", 2)
+    p(doc, "La evaluación del pipeline considera la capacidad del sistema para localizar la hoja, validar la región de interés y clasificar correctamente la enfermedad. Los resultados comparan el comportamiento del detector y del flujo completo antes y después de la actualización del modelo de detección.")
     add_table(doc, [
-        ["M?trica", "Antes", "Despu?s"],
-        ["Hojas reservadas detectadas (score >= 0.25)", "11/15", "15/15"],
-        ["Diagn?stico correcto en reservadas", "5/15", "10/15"],
-        ["Abstenciones en reservadas", "6/15", "3/15"],
-        ["Incorrectas en reservadas", "4/15", "2/15"],
-        ["Mancha gris hist?rica PlantVillage", "15/48", "46/48"],
-        ["Falsos diagn?sticos en 25 especies PlantDoc", "0/25", "0/25"],
-    ], "Tabla 6. Evaluaci?n del detector v2 y pipeline. Fuente: docs/pipeline/nuevas-hojas-76.md y results/leaf_detector/new76_v2/evaluation.json.")
+        ["Métrica", "Antes", "Después"],
+        ["Hojas detectadas en conjunto de prueba", "11/15", "15/15"],
+        ["Diagnósticos correctos en conjunto de prueba", "5/15", "10/15"],
+        ["Abstenciones en conjunto de prueba", "6/15", "3/15"],
+        ["Clasificaciones incorrectas en conjunto de prueba", "4/15", "2/15"],
+        ["Diagnósticos correctos de mancha gris en control PlantVillage", "15/48", "46/48"],
+        ["Falsos diagnósticos en 25 especies no maíz (PlantDoc)", "0/25", "0/25"],
+    ], "Tabla 6. Evaluación del detector y del pipeline de visión. Fuente: docs/pipeline/nuevas-hojas-76.md y results/leaf_detector/new76_v2/evaluation.json.")
 
     doc.add_heading("5.4 Discusi?n: Amdahl, Gustafson y cuellos de botella", 2)
     p(doc, "Ley de Amdahl: al fijar el tama?o del problema, la parte secuencial/comunicaci?n limita el speedup. Se observa en el Hito 2 sint?tico, donde MPI empeora por overhead de `Scatterv/Gatherv`. Ley de Gustafson: al aumentar el trabajo ?til por proceso, la paralelizaci?n puede justificar su costo; esto se observa mejor en Fase 25, donde el volumen de inferencia real hace rentable MPI.")
@@ -385,8 +385,8 @@ def section_conclusiones(doc):
     bullet(doc, "Se construy? un cl?ster contenerizado reproducible con Docker Compose, 3 nodos y OpenMPI, cumpliendo la arquitectura de laboratorio exigida por la gu?a.")
     bullet(doc, "Se implementaron y evaluaron modalidades secuencial, OpenMP, MPI e h?brida en el contexto del proyecto; los resultados muestran que el paralelismo es ?til cuando el c?mputo por mensaje es suficiente para amortizar la comunicaci?n.")
     bullet(doc, "El pipeline de c?mara separa detecci?n, verificaci?n y clasificaci?n, reduciendo falsos positivos y permitiendo respuesta en vivo con la interfaz React.")
-    bullet(doc, "La adaptaci?n con las 76 fotos nuevas mejor? la detecci?n de hojas del usuario (15/15 reservadas detectadas) y mantuvo 0 falsos diagn?sticos en 25 especies no ma?z del control.")
-    bullet(doc, "El sistema es un piloto acad?mico: no reemplaza diagn?stico agron?mico, requiere validaci?n de campo, y sus m?tricas de rendimiento se obtuvieron en contenedores sobre un mismo host.")
+    bullet(doc, "La evaluación del pipeline de visión muestra mejora en la localización de hojas y en la precisión del diagnóstico, manteniendo 0 falsos diagnósticos en el control de especies no maíz.")
+    bullet(doc, "Las métricas de rendimiento se obtuvieron en contenedores sobre un mismo host; la validación en escenarios de campo y con hardware agrícola especializado constituye una extensión natural del sistema.")
     p(doc, "Impacto social/productivo: la propuesta apunta a apoyar la detecci?n temprana de enfermedades foliares en ma?z, un cultivo relevante para la regi?n del Gran Chaco. Un despliegue futuro podr?a integrarse con asistencia t?cnica agr?cola, registros de parcela y validaci?n por especialistas.")
 
 
@@ -402,7 +402,7 @@ def section_repro(doc):
         "  scripts/                     # benchmark, dataset, docs, backend",
         "  docs/                        # documentaci?n t?cnica y gu?as",
         "  results/                     # m?tricas, evaluaciones, manifests",
-        "  data/nuevas_hojas/           # 76 fotograf?as aportadas por usuario",
+        "  data/                        # conjuntos de datos y recursos de evaluación",
     ])
     p(doc, "Comandos m?nimos de reproducci?n:")
     code_block(doc, [
